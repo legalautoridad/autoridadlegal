@@ -10,6 +10,8 @@ import {
     STATUTORY_TAX_NOTE,
 } from '@/lib/pricing';
 import { getHonorariosPageJsonLd } from '@/lib/seo/home-jsonld';
+import { YouTubeFacade } from '@/components/media/YouTubeFacade';
+import { getVideoForPage } from '@/data/videos';
 import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, CreditCard, FileText, Phone, Award, Scale } from 'lucide-react';
 
 export const metadata: Metadata = {
@@ -43,6 +45,7 @@ export const metadata: Metadata = {
 export default function HonorariosPage() {
     const jsonLd = getHonorariosPageJsonLd();
     const addOnsList = Object.values(PRICING_ADDONS);
+    const honorariosVideo = getVideoForPage('/honorarios');
 
     return (
         <>
@@ -91,6 +94,10 @@ export default function HonorariosPage() {
                         </div>
                     </div>
                 </header>
+
+                {honorariosVideo && (
+                    <YouTubeFacade video={honorariosVideo} />
+                )}
 
                 <div className="max-w-6xl mx-auto px-6 lg:px-8 py-16 space-y-20">
 

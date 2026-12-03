@@ -54,7 +54,9 @@ export function YouTubeFacade({
                         id="video-section-heading"
                         className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900"
                     >
-                        Vídeo: qué esperar en tu juicio rápido en {partidoName || "L'Hospitalet"}
+                        {video.shortTitle
+                            ? `Vídeo: ${video.shortTitle}`
+                            : `Vídeo: qué esperar en tu juicio rápido en ${partidoName || "L'Hospitalet"}`}
                     </h2>
                     <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
                         {video.description}
@@ -104,7 +106,7 @@ export function YouTubeFacade({
                                     </div>
                                     <div className="absolute bottom-3 right-3 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded-md text-[11px] font-mono font-bold text-white flex items-center gap-1 shadow">
                                         <Clock className="w-3 h-3 text-amber-400" />
-                                        <span>05:46</span>
+                                        <span>{formatTimestamp(video.durationSeconds)}</span>
                                     </div>
                                 </button>
                             )}
@@ -116,7 +118,7 @@ export function YouTubeFacade({
                             <span>•</span>
                             <span>Director Jurídico (ICAB 31.389)</span>
                             <span>•</span>
-                            <span>Grabado en Av. del Carrilet, 2</span>
+                            <span>{video.location ? `Grabado en ${video.location.streetAddress}` : 'Grabado en Ciutat de la Justícia'}</span>
                         </p>
                     </div>
 
@@ -167,31 +169,37 @@ export function YouTubeFacade({
                     </div>
                 </div>
 
-                {/* Transcripción completa en <details> */}
-                <div className="border border-slate-200 rounded-2xl bg-slate-50 overflow-hidden shadow-xs">
-                    <details className="group p-5 sm:p-6">
-                        <summary className="font-bold text-slate-900 text-base sm:text-lg cursor-pointer list-none flex items-center justify-between gap-3 select-none">
-                            <div className="flex items-center gap-2">
-                                <FileText className="w-5 h-5 text-amber-600 shrink-0" />
-                                <span>Ver transcripción completa del vídeo</span>
-                            </div>
-                            <span
-                                aria-hidden="true"
-                                className="text-slate-400 text-xs font-bold transition-transform duration-200 group-open:rotate-180 shrink-0"
-                            >
-                                ▼
-                            </span>
-                        </summary>
+                {/* Transcripción completa en <details> (si está disponible) */}
+                {video.transcript ? (
+                    <div className="border border-slate-200 rounded-2xl bg-slate-50 overflow-hidden shadow-xs">
+                        <details className="group p-5 sm:p-6">
+                            <summary className="font-bold text-slate-900 text-base sm:text-lg cursor-pointer list-none flex items-center justify-between gap-3 select-none">
+                                <div className="flex items-center gap-2">
+                                    <FileText className="w-5 h-5 text-amber-600 shrink-0" />
+                                    <span>Ver transcripción completa del vídeo</span>
+                                </div>
+                                <span
+                                    aria-hidden="true"
+                                    className="text-slate-400 text-xs font-bold transition-transform duration-200 group-open:rotate-180 shrink-0"
+                                >
+                                    ▼
+                                </span>
+                            </summary>
 
-                        <div className="mt-5 pt-5 border-t border-slate-200/80 text-sm sm:text-base text-slate-700 leading-relaxed space-y-4">
-                            {video.transcript.split('\n\n').map((paragraph, pIdx) => (
-                                <p key={pIdx} className="leading-relaxed">
-                                    {paragraph}
-                                </p>
-                            ))}
-                        </div>
-                    </details>
-                </div>
+                            <div className="mt-5 pt-5 border-t border-slate-200/80 text-sm sm:text-base text-slate-700 leading-relaxed space-y-4">
+                                {video.transcript.split('\n\n').map((paragraph, pIdx) => (
+                                    <p key={pIdx} className="leading-relaxed">
+                                        {paragraph}
+                                    </p>
+                                ))}
+                            </div>
+                        </details>
+                    </div>
+                ) : (
+                    <>
+                        {/* TODO Santiago: resumen del vídeo */}
+                    </>
+                )}
 
                 {/* Enlace contextual a /honorarios */}
                 <div className="bg-amber-50/60 border border-amber-200/80 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

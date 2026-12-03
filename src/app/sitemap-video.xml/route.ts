@@ -11,9 +11,9 @@ export async function GET() {
     const BASE_URL = 'https://www.autoridad.legal';
 
     const urlEntries = videos
-        .filter(v => Boolean(v.partidoJudicial))
+        .filter(v => Boolean(v.pagePath))
         .map(v => {
-            const pageUrl = `${BASE_URL}/juzgados/${v.partidoJudicial}`;
+            const pageUrl = `${BASE_URL}${v.pagePath}`;
             const inLang = v.inLanguage.split('-')[0];
             return `  <url>
     <loc>${pageUrl}</loc>
