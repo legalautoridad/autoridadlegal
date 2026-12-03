@@ -3,6 +3,8 @@ import { PHONE_E164, PHONE_DISPLAY, DEFAULT_OG_IMAGE } from "@/lib/config";
 import { PRICING_SUMMARY } from "@/lib/config/pricing";
 import Link from "next/link";
 import { YouTubeEmbed } from "@/components/media/YouTubeEmbed";
+import { YouTubeFacade } from "@/components/media/YouTubeFacade";
+import { getVideoForPage } from "@/data/videos";
 import { PARTIDOS_JUDICIALES } from "@/lib/db/city-court-map";
 import { getHomepageFaqs } from "@/lib/db/homepage-faqs";
 import {
@@ -53,6 +55,7 @@ export const metadata: Metadata = {
 export default async function MarketingPage() {
     // Fetch brand FAQs from DB dynamically (strict SSR)
     const homepageFaqs = await getHomepageFaqs();
+    const homeVideo = getVideoForPage("/");
 
     return (
         <main className="min-h-screen bg-surface-ice text-legal-ink font-sans flex flex-col items-center">
@@ -121,6 +124,12 @@ export default async function MarketingPage() {
                     Ofrecemos una defensa penal integral con precio cerrado de {PRICING_SUMMARY.basePriceDisplay} (procurador incluido) para el supuesto base y {PRICING_SUMMARY.proPriceDisplay} para conductores profesionales ({PRICING_SUMMARY.proPriceExplanation}). Los supuestos de mayor complejidad llevan suplementos fijos y tasados, comunicados siempre por escrito y por adelantado. {PRICING_SUMMARY.taxNoteShort} Utilizamos un sistema de depósito seguro donde el pago se custodia y solo se libera al finalizar el procedimiento judicial, ofreciendo máxima transparencia y financiación flexible hasta doce meses.
                 </p>
             </article>
+
+            {homeVideo && (
+                <div className="w-full">
+                    <YouTubeFacade video={homeVideo} />
+                </div>
+            )}
 
             {/* SERVICIOS DE DEFENSA */}
             <section className="w-full max-w-6xl px-6 pb-16 space-y-8">

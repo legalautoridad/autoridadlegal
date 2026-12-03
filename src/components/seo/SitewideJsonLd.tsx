@@ -11,7 +11,7 @@ export async function SitewideJsonLd() {
     const isHome = pathname === '/' || pathname === '';
 
     const homepageFaqs = isHome ? await getHomepageFaqs() : undefined;
-    const sitewideGraph = getSitewideJsonLdV6(homepageFaqs);
+    const sitewideGraph = getSitewideJsonLdV6(homepageFaqs, isHome);
 
     return (
         <script

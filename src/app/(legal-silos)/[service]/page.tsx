@@ -5,6 +5,8 @@ import ServiceTemplate from '@/components/silo/ServiceTemplate';
 import { getServiceFaqs, getServiceBySlugFromDb, getServiceJsonLdConfig, normalizeServiceSlug } from '@/lib/db/services';
 import { SERVICES_PRICING, PRICING_ADDONS } from '@/lib/config/pricing';
 import { DEFAULT_OG_IMAGE } from '@/lib/config';
+import { getVideoForPage } from '@/data/videos';
+import { buildVideoObjectJsonLd } from '@/lib/seo/video-jsonld';
 
 interface PageProps {
     params: Promise<{ service: string }>;
@@ -146,25 +148,42 @@ export default async function ParentServicePage({ params }: PageProps) {
         }
     ];
 
-    if (dbService?.last_reviewed) {
-        graphNodes.push({
+    const pageVideo = getVideoForPage(`/${normSlug}`);
+    const videoNode = pageVideo ? buildVideoObjectJsonLd(pageVideo, canonicalUrl) : null;
+
+    if (dbService?.last_reviewed || videoNode) {
+        const webPageNode: Record<string, unknown> = {
             "@type": "WebPage",
             "@id": `${canonicalUrl}#webpage`,
             "url": canonicalUrl,
             "name": `${config.seo.title} | Autoridad Legal`,
             "description": config.seo.description,
-            "dateModified": dbService.last_reviewed,
-            "lastReviewed": dbService.last_reviewed,
-            "reviewedBy": {
-                "@id": "https://www.gimenezolavarriaga.abogado/#person"
-            },
             "isPartOf": {
                 "@id": "https://www.autoridad.legal/#website"
             },
             "publisher": {
                 "@id": "https://www.autoridad.legal/#organization"
             }
-        });
+        };
+
+        if (dbService?.last_reviewed) {
+            webPageNode.dateModified = dbService.last_reviewed;
+            webPageNode.lastReviewed = dbService.last_reviewed;
+            webPageNode.reviewedBy = {
+                "@id": "https://www.gimenezolavarriaga.abogado/#person"
+            };
+        }
+
+        if (videoNode) {
+            webPageNode.video = {
+                "@id": videoNode["@id"]
+            };
+        }
+
+        graphNodes.push(webPageNode);
+        if (videoNode) {
+            graphNodes.push(videoNode);
+        }
     }
 
     if (serviceFaqs.length > 0) {

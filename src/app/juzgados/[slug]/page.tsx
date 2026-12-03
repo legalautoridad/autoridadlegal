@@ -16,6 +16,7 @@ import { GoogleMapsEmbed } from '@/components/media/GoogleMapsEmbed';
 import { YouTubeFacade } from '@/components/media/YouTubeFacade';
 import { PreferredSourceButton } from '@/components/PreferredSourceButton';
 import { getVideoForPartido } from '@/data/videos';
+import { buildVideoObjectJsonLd } from '@/lib/seo/video-jsonld';
 import { Phone, MessageCircle, AlertTriangle, MapPin, ExternalLink, Building2, Scale, Clock, ShieldAlert } from 'lucide-react';
 import { ReviewedBy } from '@/components/legal/ReviewedBy';
 import ReactMarkdown from 'react-markdown';
@@ -252,60 +253,7 @@ export default async function JuzgadoDetailPage({ params }: PageProps) {
     }
 
     const videoNode: Record<string, any> | null = video
-        ? {
-              '@type': 'VideoObject',
-              '@id': `${canonicalUrl}#video-${video.youtubeId}`,
-              name: video.title,
-              description: video.description,
-              thumbnailUrl: [
-                  video.thumbnailUrl,
-                  ...(video.localThumbnail
-                      ? [`https://www.autoridad.legal${video.localThumbnail}`]
-                      : []),
-              ],
-              uploadDate: video.uploadDate,
-              duration: video.duration,
-              embedUrl: video.embedUrl,
-              contentUrl: video.contentUrl,
-              inLanguage: video.inLanguage,
-              transcript: video.transcript,
-              author: {
-                  '@id': 'https://www.gimenezolavarriaga.abogado/#person',
-              },
-              actor: {
-                  '@id': 'https://www.gimenezolavarriaga.abogado/#person',
-              },
-              publisher: {
-                  '@id': 'https://www.autoridad.legal/#organization',
-              },
-              ...(video.location
-                  ? {
-                        contentLocation: {
-                            '@type': 'Place',
-                            name: video.location.name,
-                            address: {
-                                '@type': 'PostalAddress',
-                                streetAddress: video.location.streetAddress,
-                                postalCode: video.location.postalCode,
-                                addressLocality: video.location.addressLocality,
-                                addressRegion: video.location.addressRegion,
-                                addressCountry: video.location.addressCountry,
-                            },
-                        },
-                    }
-                  : {}),
-              about: video.services.map((s) => ({
-                  '@type': 'Service',
-                  '@id': `https://www.autoridad.legal/${s}#service`,
-              })),
-              hasPart: video.chapters.map((ch) => ({
-                  '@type': 'Clip',
-                  name: ch.name,
-                  startOffset: ch.start,
-                  endOffset: ch.end,
-                  url: `${video.contentUrl}&t=${ch.start}s`,
-              })),
-          }
+        ? buildVideoObjectJsonLd(video, canonicalUrl)
         : null;
 
     if (videoNode) {
@@ -512,6 +460,38 @@ export default async function JuzgadoDetailPage({ params }: PageProps) {
                         video={video}
                         partidoName={partido}
                     />
+                )}
+
+                {slug === 'hospitalet-de-llobregat' && (
+                    <section className="bg-slate-50 text-slate-900 border-b border-slate-200 py-8">
+                        <div className="max-w-6xl mx-auto px-4 md:px-8 space-y-3">
+                            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
+                                Más vídeos grabados en el juzgado
+                            </h2>
+                            <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                                <li>
+                                    <Link href="/alcoholemia" className="font-semibold text-slate-900 underline hover:text-amber-700">
+                                        Vídeo: juicio rápido por alcoholemia en L&apos;Hospitalet
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link href="/drogas" className="font-semibold text-slate-900 underline hover:text-amber-700">
+                                        Vídeo: juicio rápido por drogas en L&apos;Hospitalet
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link href="/velocidad" className="font-semibold text-slate-900 underline hover:text-amber-700">
+                                        Vídeo: exceso de velocidad en L&apos;Hospitalet
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link href="/profesionales" className="font-semibold text-slate-900 underline hover:text-amber-700">
+                                        Vídeo: juicio rápido a transportistas en L&apos;Hospitalet
+                                    </Link>
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
                 )}
 
                 {/* 1.3 "Cómo es un juicio rápido" (fondo slate-50) */}

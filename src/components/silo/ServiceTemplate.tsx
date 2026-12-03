@@ -19,6 +19,8 @@ import { PuntoDeInteres } from '@/lib/okf/parser';
 import { ReviewedBy } from '@/components/legal/ReviewedBy';
 import { PuntosCrosslink } from '@/components/legal/PuntosCrosslink';
 import { PreferredSourceButton } from '@/components/PreferredSourceButton';
+import { YouTubeFacade } from '@/components/media/YouTubeFacade';
+import { getVideoForPage } from '@/data/videos';
 
 interface ServiceTemplateProps {
     service: string;
@@ -88,6 +90,7 @@ export default async function ServiceTemplate({ service, city, faqs, cobertura, 
     const okfPuntos = city ? OKFService.getPuntosDeInteres(city) : [];
 
     const isProfesionales = service === 'profesionales';
+    const pageVideo = !city ? getVideoForPage(`/${service}`) : undefined;
     const priceText = isProfesionales
         ? '680 € + 500 € de suplemento por conductor profesional'
         : '680 €, procurador incluido';
@@ -202,6 +205,10 @@ export default async function ServiceTemplate({ service, city, faqs, cobertura, 
                 <div className="bg-slate-900 border-y border-white/5 py-4 text-center text-xs text-slate-400">
                     Defensa de Tránsito de Guardia Permanente en toda Cataluña
                 </div>
+            )}
+
+            {pageVideo && (
+                <YouTubeFacade video={pageVideo} />
             )}
 
             {/* BLUF Methodology Factual Content Layer */}
