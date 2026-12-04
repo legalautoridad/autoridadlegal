@@ -212,7 +212,7 @@ export default async function ParentServicePage({ params }: PageProps) {
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdGraph) }}
             />
-            <ServiceTemplate service={normSlug} city={null} faqs={serviceFaqs} lastReviewed={dbService?.last_reviewed || null} />
+            <ServiceTemplate service={normSlug} city={null} faqs={serviceFaqs} lastReviewed={dbService?.last_reviewed || null} showDerechoPenalVialLink />
         </>
     );
 }

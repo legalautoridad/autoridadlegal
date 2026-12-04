@@ -28,6 +28,7 @@ interface ServiceTemplateProps {
     faqs?: ServiceFaq[];
     cobertura?: CoberturaData | null;
     lastReviewed?: string | null;
+    showDerechoPenalVialLink?: boolean;
 }
 
 function formatQuote(text: string): string {
@@ -76,7 +77,7 @@ function toBlufParagraph(primaryText: string, secondaryText?: string): string {
     return result || combined;
 }
 
-export default async function ServiceTemplate({ service, city, faqs, cobertura, lastReviewed }: ServiceTemplateProps) {
+export default async function ServiceTemplate({ service, city, faqs, cobertura, lastReviewed, showDerechoPenalVialLink = false }: ServiceTemplateProps) {
     const config = getSiloConfig(service);
     if (!config) {
         return notFound();
@@ -236,6 +237,18 @@ export default async function ServiceTemplate({ service, city, faqs, cobertura, 
                             <p className="text-slate-300 text-sm md:text-base leading-relaxed font-medium">
                                 {toBlufParagraph(
                                     `Los delitos contra la seguridad vial por ${config.hero.specialty} acarrean multas diarias muy elevadas, trabajos comunitarios y la retirada del permiso de conducir hasta por cuatro años. En supuestos graves de reincidencia o tasas muy elevadas, la fiscalía solicita penas de prisión de hasta seis meses.`
+                                )}
+                                {showDerechoPenalVialLink && (
+                                    <>
+                                        {' '}
+                                        <Link
+                                            href="/derecho-penal-vial"
+                                            className="text-prestige-gold underline hover:text-amber-300 font-semibold transition-colors"
+                                        >
+                                            Consulta la tabla de penas y tasas de alcoholemia
+                                        </Link>
+                                        .
+                                    </>
                                 )}
                             </p>
                         </div>

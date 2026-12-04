@@ -90,7 +90,14 @@ export default async function GlosarioIndexPage() {
                         Diccionario de Derecho Penal &amp; Tráfico
                     </h1>
                     <p className="text-slate-300 text-sm md:text-base leading-relaxed">
-                        Consulte los términos, doctrinas legales, conceptos metrológicos y procedimientos penalísticos aplicados por nuestro despacho en la defensa por juicios rápidos.
+                        Consulte los términos, doctrinas legales, conceptos metrológicos y procedimientos penalísticos aplicados por nuestro despacho en la defensa por juicios rápidos.{' '}
+                        <Link
+                            href="/derecho-penal-vial"
+                            className="text-prestige-gold underline hover:text-amber-300 font-semibold transition-colors"
+                        >
+                            Consulta la tabla de penas y tasas de alcoholemia
+                        </Link>
+                        .
                     </p>
                 </div>
 
