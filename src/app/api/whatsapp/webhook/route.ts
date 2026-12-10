@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getWasenderClient, sendWhatsAppMessage } from '@/lib/whatsapp/wasender';
+import { sendLeadAlert, type LeadAlertRecord } from '@/lib/notifications/lead-alert';
 import {
     extractMessageData,
     processTriageStep,
@@ -83,6 +84,17 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ status: 'ignored', reason: 'Self-sent message' }, { status: 200 });
         }
 
+        // Loop guard: Ignore incoming messages from the internal alert number
+        const alertPhoneEnv = process.env.LEAD_ALERT_WHATSAPP_TO?.trim();
+        if (alertPhoneEnv) {
+            const alertDigits = alertPhoneEnv.replace(/\D/g, '');
+            const normalizedAlertPhone = alertDigits ? `+${alertDigits}` : alertPhoneEnv;
+            if (extracted.normalizedPhone === normalizedAlertPhone) {
+                console.log('[WHATSAPP_WEBHOOK] Ignoring message from internal alert number');
+                return NextResponse.json({ status: 'ignored', reason: 'Internal alert number' }, { status: 200 });
+            }
+        }
+
         // Filter: Ignore groups, status broadcasts, and newsletters
         if (extracted.isGroupOrBroadcast) {
             console.log(`[WHATSAPP_WEBHOOK] Ignoring group/broadcast message: ${extracted.remoteJid}`);
@@ -160,6 +172,7 @@ export async function POST(req: NextRequest) {
         const decision = processTriageStep(targetLead, extracted, locations);
 
         let leadId: string | null = targetLead?.id || null;
+        let leadSnapshotForAlert: LeadAlertRecord | null = null;
         let currentConversation: ConversationItem[] = targetLead && Array.isArray(targetLead.conversation)
             ? targetLead.conversation
             : [];
@@ -187,7 +200,7 @@ export async function POST(req: NextRequest) {
             const { data: insertedLead, error: insertError } = await supabase
                 .from('leads')
                 .insert(insertPayload)
-                .select('id')
+                .select('*')
                 .single();
 
             if (insertError) {
@@ -196,6 +209,7 @@ export async function POST(req: NextRequest) {
             }
 
             leadId = insertedLead.id;
+            leadSnapshotForAlert = insertedLead as LeadAlertRecord;
             currentConversation = initialConversation;
             console.log(`[WHATSAPP_WEBHOOK] New lead created AL INSTANTE: ${leadId}`);
         } else if (targetLead) {
@@ -221,6 +235,11 @@ export async function POST(req: NextRequest) {
             if (updateError) {
                 console.error('[WHATSAPP_WEBHOOK] Error updating existing lead:', updateError);
             }
+
+            leadSnapshotForAlert = {
+                ...targetLead,
+                ...updatePayload,
+            } as LeadAlertRecord;
         }
 
         // 7. Send bot reply if dictated by the state machine
@@ -245,6 +264,27 @@ export async function POST(req: NextRequest) {
                     "lastUpdate": new Date().toISOString(),
                 })
                 .eq('id', leadId);
+        }
+
+        // 8. Schedule internal WhatsApp alert(s) without blocking the webhook response
+        const shouldAlertNewLead =
+            decision.isNew && Boolean(leadId) && !leadSnapshotForAlert?.alerted_at;
+        const shouldAlertTriageComplete =
+            Boolean(leadId) &&
+            decision.wa_state === 'done' &&
+            (decision.isNew || targetLead?.wa_state !== 'done') &&
+            !leadSnapshotForAlert?.triage_alerted_at;
+
+        if ((shouldAlertNewLead || shouldAlertTriageComplete) && leadSnapshotForAlert) {
+            const leadForAfter = leadSnapshotForAlert;
+            after(async () => {
+                if (shouldAlertNewLead) {
+                    await sendLeadAlert(leadForAfter, 'new_lead');
+                }
+                if (shouldAlertTriageComplete) {
+                    await sendLeadAlert(leadForAfter, 'triage_complete');
+                }
+            });
         }
 
         return NextResponse.json({
