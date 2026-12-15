@@ -85,6 +85,19 @@ export default async function AdminDashboard() {
                         </Link>
 
                         <Link
+                            href="/admin/clients"
+                            className="flex items-center gap-4 p-5 bg-white border border-slate-200 rounded-2xl hover:bg-slate-50 hover:border-indigo-200 transition-all group"
+                        >
+                            <div className="p-3 bg-indigo-50 rounded-xl group-hover:bg-indigo-100 transition-colors">
+                                <Users className="h-6 w-6 text-indigo-600 group-hover:text-indigo-700" />
+                            </div>
+                            <div>
+                                <h4 className="font-bold text-slate-900">Gestionar Clientes</h4>
+                                <p className="text-sm text-slate-500">Consultar fichas de clientes y abrir nuevos casos.</p>
+                            </div>
+                        </Link>
+
+                        <Link
                             href="/admin/lawyers"
                             className="flex items-center gap-4 p-5 bg-white border border-slate-200 rounded-2xl hover:bg-slate-50 hover:border-indigo-200 transition-all group"
                         >

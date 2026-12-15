@@ -51,6 +51,73 @@ export const LEAD_CHANNEL_LABELS: Record<string, string> = {
     referral: 'Recomendación',
     walk_in: 'Presencial',
     other: 'Otro',
+    client_record: 'Ficha de cliente',
+};
+
+export const INCIDENT_TYPE_LABELS: Record<string, string> = Object.fromEntries(
+    INCIDENT_TYPE_OPTIONS.map((opt) => [opt.value, opt.label])
+);
+
+export const LEAD_STATUS_VALUES = ['new', 'contacted', 'converted', 'discarded'] as const;
+
+export type LeadStatus = (typeof LEAD_STATUS_VALUES)[number];
+
+export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
+    new: 'Nuevo',
+    contacted: 'En contacto',
+    converted: 'Convertido',
+    discarded: 'Descartado',
+};
+
+export const LEAD_STATUS_BADGE_CLASSES: Record<LeadStatus, string> = {
+    new: 'bg-sky-50 text-sky-700 border border-sky-200',
+    contacted: 'bg-amber-50 text-amber-800 border border-amber-200',
+    converted: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+    discarded: 'bg-slate-100 text-slate-600 border border-slate-200',
+};
+
+export const DISCARD_REASON_VALUES = [
+    'no_contesta',
+    'precio',
+    'contrata_otro',
+    'solo_informacion',
+    'fuera_de_ambito',
+    'fuera_de_zona',
+    'sin_caso',
+    'duplicado',
+    'spam',
+    'otro',
+] as const;
+
+export type DiscardReason = (typeof DISCARD_REASON_VALUES)[number];
+
+export const DISCARD_REASON_LABELS: Record<DiscardReason, string> = {
+    no_contesta: 'No contesta',
+    precio: 'Precio',
+    contrata_otro: 'Contrata a otro abogado',
+    solo_informacion: 'Solo quería información',
+    fuera_de_ambito: 'No es nuestro ámbito',
+    fuera_de_zona: 'Fuera de zona',
+    sin_caso: 'No hay caso',
+    duplicado: 'Duplicado',
+    spam: 'Spam',
+    otro: 'Otro',
+};
+
+export const DISCARD_REASON_OPTIONS: { value: DiscardReason; label: string }[] =
+    DISCARD_REASON_VALUES.map((value) => ({
+        value,
+        label: DISCARD_REASON_LABELS[value],
+    }));
+
+export const CASE_STATUS_LABELS: Record<string, string> = {
+    OPEN: 'Abierto',
+    ASSIGNED: 'Asignado',
+    CONTACTED: 'Contactado',
+    CLOSED_FINISHED: 'Cerrado',
+    CLOSED_REJECTED: 'Rechazado',
+    CANCELLED: 'Cancelado',
+    UNREACHABLE: 'Ilocalizable',
 };
 
 export const WORK_STATUS_OPTIONS: { value: string; label: string }[] = [

@@ -7,7 +7,15 @@ import {
     type CourtOption,
     type EditableLeadData,
 } from '@/components/admin/ManualLeadForm';
-import { LEAD_CHANNEL_LABELS } from '@/lib/constants/leads';
+import {
+    LeadLifecycleActions,
+    type ActiveLawyerOption,
+} from '@/components/admin/LeadLifecycleActions';
+import {
+    LEAD_CHANNEL_LABELS,
+    type DiscardReason,
+    type LeadStatus,
+} from '@/lib/constants/leads';
 import type { ConversationItem } from '@/lib/whatsapp/triage-machine';
 
 export const dynamic = 'force-dynamic';
@@ -38,23 +46,63 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
         redirect('/');
     }
 
-    const [{ data: lead, error: leadError }, { data: courtsRows }] = await Promise.all([
-        supabase
-            .from('leads')
-            .select(
-                'id, name, phone, email, systemin, city, incident_type, incident_date_time, judicial_district, rate, has_citation, citation_date_time, jail, priors, priors_details, work_status, needs_license_for_work, dependents, income_data, concerns, internal_notes, contact_date_time, is_taken, calculated_price, created_at, conversation'
-            )
-            .eq('id', id)
-            .single(),
-        supabase
-            .from('courts')
-            .select('judicial_district, name')
-            .order('judicial_district', { ascending: true }),
-    ]);
+    const [{ data: lead, error: leadError }, { data: courtsRows }, { data: lawyersRows }] =
+        await Promise.all([
+            supabase
+                .from('leads')
+                .select(
+                    'id, name, phone, email, systemin, city, incident_type, incident_date_time, judicial_district, rate, has_citation, citation_date_time, jail, priors, priors_details, work_status, needs_license_for_work, dependents, income_data, concerns, internal_notes, contact_date_time, is_taken, claimed_by, calculated_price, created_at, conversation, status, converted_at, converted_case_id, discard_reason, discard_notes, discarded_at, discarded_by'
+                )
+                .eq('id', id)
+                .single(),
+            supabase
+                .from('courts')
+                .select('judicial_district, name')
+                .order('judicial_district', { ascending: true }),
+            supabase
+                .from('lawyer_members')
+                .select('id, full_name, email')
+                .eq('is_active', true)
+                .order('full_name', { ascending: true }),
+        ]);
 
     if (leadError || !lead) {
         notFound();
     }
+
+    let convertedClientId: string | null = null;
+    if (lead.converted_case_id) {
+        const { data: convertedCase } = await supabase
+            .from('cases')
+            .select('client_id')
+            .eq('id', lead.converted_case_id)
+            .maybeSingle();
+        convertedClientId = convertedCase?.client_id || null;
+    }
+
+    let discardedByLabel: string | null = null;
+    if (lead.discarded_by) {
+        const [{ data: discLawyer }, { data: discAdmin }] = await Promise.all([
+            supabase
+                .from('lawyer_members')
+                .select('full_name, email')
+                .eq('id', lead.discarded_by)
+                .maybeSingle(),
+            supabase
+                .from('users')
+                .select('email')
+                .eq('id', lead.discarded_by)
+                .maybeSingle(),
+        ]);
+        discardedByLabel =
+            discLawyer?.full_name ||
+            discLawyer?.email ||
+            discAdmin?.email ||
+            lead.discarded_by;
+    }
+
+    const resolvedStatus: LeadStatus =
+        (lead.status as LeadStatus) || (lead.is_taken ? 'contacted' : 'new');
 
     const seen = new Set<string>();
     const courts: CourtOption[] = [];
@@ -104,6 +152,22 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
                         })}
                     </p>
                 </header>
+
+                <LeadLifecycleActions
+                    leadId={lead.id}
+                    status={resolvedStatus}
+                    isAdmin={admin.role === 'ADMIN' || admin.role === 'SUPERADMIN'}
+                    currentUserId={user.id}
+                    claimedBy={lead.claimed_by || null}
+                    convertedCaseId={lead.converted_case_id || null}
+                    convertedClientId={convertedClientId}
+                    convertedAt={lead.converted_at || null}
+                    discardReason={(lead.discard_reason as DiscardReason) || null}
+                    discardNotes={lead.discard_notes || null}
+                    discardedAt={lead.discarded_at || null}
+                    discardedByLabel={discardedByLabel}
+                    activeLawyers={(lawyersRows || []) as ActiveLawyerOption[]}
+                />
 
                 {conversation.length > 0 && (
                     <details className="group bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
