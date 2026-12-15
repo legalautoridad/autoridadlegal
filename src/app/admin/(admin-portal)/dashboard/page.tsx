@@ -72,6 +72,19 @@ export default async function AdminDashboard() {
                     <h2 className="text-xl font-bold text-slate-900 mb-6">Accesos Directos</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <Link
+                            href="/admin/leads"
+                            className="flex items-center gap-4 p-5 bg-white border border-slate-200 rounded-2xl hover:bg-slate-50 hover:border-indigo-200 transition-all group"
+                        >
+                            <div className="p-3 bg-emerald-50 rounded-xl group-hover:bg-emerald-100 transition-colors">
+                                <Users className="h-6 w-6 text-emerald-600 group-hover:text-emerald-700" />
+                            </div>
+                            <div>
+                                <h4 className="font-bold text-slate-900">Gestionar Leads</h4>
+                                <p className="text-sm text-slate-500">Consultar el pipeline y dar de alta nuevos leads manuales.</p>
+                            </div>
+                        </Link>
+
+                        <Link
                             href="/admin/lawyers"
                             className="flex items-center gap-4 p-5 bg-white border border-slate-200 rounded-2xl hover:bg-slate-50 hover:border-indigo-200 transition-all group"
                         >
