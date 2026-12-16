@@ -209,7 +209,7 @@ export function CaseEditForm({ caseRow, courts }: CaseEditFormProps) {
 
                     <div>
                         <label htmlFor="case-incident-dt" className={labelClass}>
-                            Fecha y hora del hecho (Madrid)
+                            Fecha y hora del hecho
                         </label>
                         <input
                             id="case-incident-dt"
@@ -315,7 +315,7 @@ export function CaseEditForm({ caseRow, courts }: CaseEditFormProps) {
                 {hasCitation && (
                     <div className="sm:w-1/2">
                         <label htmlFor="case-citation-dt" className={labelClass}>
-                            Fecha y hora de citación (Madrid)
+                            Fecha y hora de citación
                         </label>
                         <input
                             id="case-citation-dt"

@@ -571,7 +571,7 @@ export function ManualLeadForm({
 
                     <div>
                         <label htmlFor="lead-incident-date" className={labelClass}>
-                            Fecha y hora del hecho (Madrid)
+                            Fecha y hora del hecho
                         </label>
                         <input
                             id="lead-incident-date"
@@ -633,7 +633,7 @@ export function ManualLeadForm({
                     {hasCitation && (
                         <div className="py-3">
                             <label htmlFor="lead-citation-date" className={labelClass}>
-                                Fecha de citación (Madrid)
+                                Fecha de citación
                             </label>
                             <input
                                 id="lead-citation-date"
@@ -796,7 +796,7 @@ export function ManualLeadForm({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label htmlFor="lead-contact-date" className={labelClass}>
-                            Próximo contacto (Madrid)
+                            Próximo contacto
                         </label>
                         <input
                             id="lead-contact-date"

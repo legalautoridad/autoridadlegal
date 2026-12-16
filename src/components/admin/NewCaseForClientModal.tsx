@@ -189,7 +189,7 @@ export function NewCaseForClientModal({
 
                                 <div>
                                     <label htmlFor="case-incident-date" className={labelClass}>
-                                        Fecha y hora del hecho (Madrid)
+                                        Fecha y hora del hecho
                                     </label>
                                     <input
                                         id="case-incident-date"
@@ -268,7 +268,7 @@ export function NewCaseForClientModal({
                             {hasCitation && (
                                 <div>
                                     <label htmlFor="case-citation-date" className={labelClass}>
-                                        Fecha de citación (Madrid)
+                                        Fecha de citación
                                     </label>
                                     <input
                                         id="case-citation-date"
