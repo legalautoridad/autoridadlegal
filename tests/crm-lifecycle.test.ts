@@ -20,6 +20,7 @@ test('mapPostgresError maps required Postgres error codes to Spanish messages', 
     assert.strictEqual(mapPostgresError({ code: '23502', message: 'Null' }), 'Faltan datos obligatorios');
     assert.strictEqual(mapPostgresError({ code: '23505', message: 'Unique' }), 'Este lead ya tiene un caso');
     assert.strictEqual(mapPostgresError({ code: '22023', message: 'Invalid state' }), 'Acción no válida en este estado');
+    assert.strictEqual(mapPostgresError({ code: 'AL001', message: 'Missing lawyer' }), 'Asigna un abogado al lead antes de abrir el caso');
     assert.strictEqual(mapPostgresError({ code: '99999', message: 'Custom DB message' }), 'Custom DB message');
     assert.strictEqual(mapPostgresError(null, 'Fallo genérico'), 'Fallo genérico');
 });
@@ -93,6 +94,10 @@ test('Lead contacted label is Asignado and assignLeadSchema + error mapper work'
     assert.strictEqual(
         mapLeadAssignmentError({ code: 'P0002', message: 'Not found' }),
         'No encontrado'
+    );
+    assert.strictEqual(
+        mapLeadAssignmentError({ code: 'AL001', message: 'No lawyer' }),
+        'Asigna un abogado al lead antes de abrir el caso'
     );
 
     const assignOk = assignLeadSchema.safeParse({

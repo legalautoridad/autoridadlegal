@@ -51,14 +51,19 @@ export async function getCrmActor(): Promise<CrmActor | null> {
 export async function openCaseFromLeadAction(
     leadId: string,
     assignedLawyerId?: string | null
-): Promise<{ success: boolean; data?: OpenCaseFromLeadResult; error?: string }> {
+): Promise<{
+    success: boolean;
+    data?: OpenCaseFromLeadResult;
+    error?: string;
+    errorCode?: string;
+}> {
     const actor = await getCrmActor();
     if (!actor) {
-        return { success: false, error: 'No tienes permiso' };
+        return { success: false, error: 'No tienes permiso', errorCode: '42501' };
     }
 
     if (!leadId || !/^[0-9a-f-]{36}$/i.test(leadId)) {
-        return { success: false, error: 'No encontrado' };
+        return { success: false, error: 'No encontrado', errorCode: 'P0002' };
     }
 
     const supabase = await createClient();
@@ -69,7 +74,11 @@ export async function openCaseFromLeadAction(
 
     if (error) {
         console.error('[CRM] open_case_from_lead error:', error);
-        return { success: false, error: mapPostgresError(error) };
+        return {
+            success: false,
+            error: mapPostgresError(error),
+            errorCode: error.code ? String(error.code) : undefined,
+        };
     }
 
     const result = data as OpenCaseFromLeadResult;

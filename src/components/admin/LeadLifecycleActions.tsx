@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -105,12 +105,27 @@ export function LeadLifecycleActions({
     // Unassign confirmation dialog state (admin)
     const [showUnassignConfirm, setShowUnassignConfirm] = useState(false);
 
+    // Open case confirmation dialog state
+    const [showOpenCaseModal, setShowOpenCaseModal] = useState(false);
+    const [overrideLawyerId, setOverrideLawyerId] = useState('');
+    const lawyerSelectRef = useRef<HTMLSelectElement | null>(null);
+
     // Discard dialog state
     const [showDiscardModal, setShowDiscardModal] = useState(false);
     const [reason, setReason] = useState<DiscardReason | ''>('');
     const [notes, setNotes] = useState('');
 
-    const canAssign = status === 'new' || status === 'contacted';
+    const canManageOpenOrDiscard = status === 'new' || status === 'contacted';
+    const hasLawyer = Boolean(claimedBy);
+    const canOpenCase =
+        canManageOpenOrDiscard &&
+        hasLawyer &&
+        (isAdmin || claimedBy === currentUserId);
+    const isAssignedToOther =
+        canManageOpenOrDiscard &&
+        hasLawyer &&
+        !isAdmin &&
+        claimedBy !== currentUserId;
     const relativeClaimed = formatRelativeSpanish(claimedAt);
     const resolvedLawyerName =
         claimedByLabel ||
@@ -154,16 +169,25 @@ export function LeadLifecycleActions({
         runAssignment(value, `Lead asignado a ${label}`);
     };
 
-    const handleOpenCase = () => {
+    const handleConfirmOpenCase = (e: React.FormEvent) => {
+        e.preventDefault();
         setErrorMessage(null);
         setSuccessMessage(null);
 
         startTransition(async () => {
-            const res = await openCaseFromLeadAction(leadId, null);
+            const res = await openCaseFromLeadAction(
+                leadId,
+                isAdmin && overrideLawyerId ? overrideLawyerId : null
+            );
             if (!res.success || !res.data) {
+                setShowOpenCaseModal(false);
                 setErrorMessage(res.error || 'No se pudo abrir el caso.');
+                if (res.errorCode === 'AL001') {
+                    router.refresh();
+                }
                 return;
             }
+            setShowOpenCaseModal(false);
             router.push(`/admin/cases/${res.data.case_id}?opened=1`);
             router.refresh();
         });
@@ -226,21 +250,80 @@ export function LeadLifecycleActions({
                     </span>
                 </div>
 
-                {canAssign && (
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={handleOpenCase}
-                            className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors inline-flex items-center gap-2 cursor-pointer"
-                        >
-                            {isPending ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                            ) : (
-                                <FolderOpen className="w-4 h-4" />
+                {canManageOpenOrDiscard && (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={isPending || !canOpenCase}
+                                title={
+                                    !hasLawyer
+                                        ? 'Asigna primero un abogado'
+                                        : isAssignedToOther
+                                          ? `Asignado a ${resolvedLawyerName}`
+                                          : 'Abrir caso'
+                                }
+                                onClick={() => {
+                                    setErrorMessage(null);
+                                    setSuccessMessage(null);
+                                    setOverrideLawyerId('');
+                                    setShowOpenCaseModal(true);
+                                }}
+                                className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold shadow-xs transition-colors inline-flex items-center gap-2 cursor-pointer"
+                            >
+                                {isPending ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                    <FolderOpen className="w-4 h-4" />
+                                )}
+                                <span>Abrir caso</span>
+                            </button>
+
+                            {!hasLawyer && (
+                                <div className="inline-flex flex-wrap items-center gap-2">
+                                    <span className="text-xs font-medium text-amber-700">
+                                        Asigna primero un abogado
+                                    </span>
+                                    {isAdmin ? (
+                                        <button
+                                            type="button"
+                                            disabled={isPending}
+                                            onClick={() => {
+                                                lawyerSelectRef.current?.focus();
+                                                lawyerSelectRef.current?.scrollIntoView({
+                                                    behavior: 'smooth',
+                                                    block: 'center',
+                                                });
+                                            }}
+                                            className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                                        >
+                                            Asignar abogado
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            disabled={isPending}
+                                            onClick={() =>
+                                                runAssignment(
+                                                    currentUserId,
+                                                    'Lead asignado a ti'
+                                                )
+                                            }
+                                            className="min-h-[32px] px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                                        >
+                                            <UserPlus className="w-3.5 h-3.5" />
+                                            <span>Asignarme</span>
+                                        </button>
+                                    )}
+                                </div>
                             )}
-                            <span>Abrir caso</span>
-                        </button>
+
+                            {isAssignedToOther && (
+                                <span className="text-xs font-medium text-slate-500">
+                                    Asignado a {resolvedLawyerName}
+                                </span>
+                            )}
+                        </div>
 
                         <button
                             type="button"
@@ -249,7 +332,7 @@ export function LeadLifecycleActions({
                                 setErrorMessage(null);
                                 setShowDiscardModal(true);
                             }}
-                            className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700 disabled:opacity-60 text-slate-700 text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer"
+                            className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700 disabled:opacity-60 text-slate-700 text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
                         >
                             <Ban className="w-4 h-4" />
                             <span>Descartar</span>
@@ -298,7 +381,7 @@ export function LeadLifecycleActions({
             </div>
 
             {/* Dedicated Assigned Lawyer Block (hidden for converted or discarded leads) */}
-            {canAssign && (
+            {canManageOpenOrDiscard && (
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-0.5 min-w-0">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -326,6 +409,7 @@ export function LeadLifecycleActions({
                     {isAdmin ? (
                         <div className="sm:w-64 shrink-0">
                             <select
+                                ref={lawyerSelectRef}
                                 aria-label="Abogado asignado"
                                 value={claimedBy || ''}
                                 disabled={isPending}
@@ -442,6 +526,97 @@ export function LeadLifecycleActions({
                 >
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span>{successMessage}</span>
+                </div>
+            )}
+
+            {/* Open Case Confirmation Modal */}
+            {showOpenCaseModal && canOpenCase && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="open-case-title"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+                >
+                    <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3
+                                id="open-case-title"
+                                className="text-lg font-bold text-slate-900"
+                            >
+                                Abrir caso
+                            </h3>
+                            <button
+                                type="button"
+                                aria-label="Cerrar"
+                                onClick={() => setShowOpenCaseModal(false)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleConfirmOpenCase} className="space-y-4">
+                            <p className="text-sm text-slate-700">
+                                El caso se asignará a{' '}
+                                <strong className="text-slate-900">
+                                    {resolvedLawyerName}
+                                </strong>
+                                .
+                            </p>
+
+                            {isAdmin && activeLawyers.length > 0 && (
+                                <div>
+                                    <label
+                                        htmlFor="open-case-other-lawyer"
+                                        className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5"
+                                    >
+                                        Abrir para otro abogado (opcional)
+                                    </label>
+                                    <select
+                                        id="open-case-other-lawyer"
+                                        value={overrideLawyerId}
+                                        disabled={isPending}
+                                        onChange={(e) =>
+                                            setOverrideLawyerId(e.target.value)
+                                        }
+                                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                    >
+                                        <option value="">
+                                            Mantener a {resolvedLawyerName}
+                                        </option>
+                                        {activeLawyers
+                                            .filter((l) => l.id !== claimedBy)
+                                            .map((lawyer) => (
+                                                <option key={lawyer.id} value={lawyer.id}>
+                                                    {lawyer.full_name || lawyer.email}
+                                                </option>
+                                            ))}
+                                    </select>
+                                </div>
+                            )}
+
+                            <div className="flex justify-end gap-2.5 pt-2">
+                                <button
+                                    type="button"
+                                    disabled={isPending}
+                                    onClick={() => setShowOpenCaseModal(false)}
+                                    className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isPending}
+                                    className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                                >
+                                    {isPending && (
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                    )}
+                                    <span>Confirmar y abrir caso</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
             )}
 

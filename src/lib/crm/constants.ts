@@ -20,6 +20,7 @@ export const LEAD_ASSIGNMENT_ERROR_MESSAGES: Record<string, string> = {
     P0002: 'No encontrado',
     '23502': 'Faltan datos obligatorios',
     '23514': 'Datos no válidos',
+    AL001: 'Asigna un abogado al lead antes de abrir el caso',
 };
 
 export function mapLeadAssignmentError(

@@ -10,6 +10,7 @@ const PG_ERROR_MESSAGES: Record<string, string> = {
     '23505': 'Este lead ya tiene un caso',
     '22023': 'Acción no válida en este estado',
     '23514': 'Datos no válidos',
+    AL001: 'Asigna un abogado al lead antes de abrir el caso',
 };
 
 /**
