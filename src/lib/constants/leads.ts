@@ -111,12 +111,15 @@ export const DISCARD_REASON_OPTIONS: { value: DiscardReason; label: string }[] =
     }));
 
 export const CASE_STATUS_LABELS: Record<string, string> = {
+    PENDING: 'Pendiente',
     OPEN: 'Abierto',
+    IN_PROGRESS: 'En curso',
+    CLOSED: 'Cerrado',
+    CANCELLED: 'Cancelado',
     ASSIGNED: 'Asignado',
     CONTACTED: 'Contactado',
     CLOSED_FINISHED: 'Cerrado',
     CLOSED_REJECTED: 'Rechazado',
-    CANCELLED: 'Cancelado',
     UNREACHABLE: 'Ilocalizable',
 };
 
