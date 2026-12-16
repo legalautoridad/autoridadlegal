@@ -97,16 +97,16 @@ export function AdminHeader({ role, user }: AdminHeaderProps) {
     const [moreOpen, setMoreOpen] = useState(false);
 
     const isAdmin = role === 'admin';
-    const primaryItems = isAdmin
-        ? [...SHARED_NAV_ITEMS, ...ADMIN_PRIMARY_ITEMS]
-        : SHARED_NAV_ITEMS;
     const allMobileItems = isAdmin
         ? [...SHARED_NAV_ITEMS, ...ADMIN_PRIMARY_ITEMS, ...ADMIN_SECONDARY_ITEMS]
         : SHARED_NAV_ITEMS;
 
-    const isMoreActive =
+    const isSecondaryMoreActive =
         isAdmin &&
         ADMIN_SECONDARY_ITEMS.some((item) => isNavItemActive(pathname, item));
+    const isCompactPrimaryMoreActive =
+        isAdmin &&
+        ADMIN_PRIMARY_ITEMS.some((item) => isNavItemActive(pathname, item));
 
     useEffect(() => {
         if (!mobileOpen && !moreOpen) return;
@@ -123,13 +123,13 @@ export function AdminHeader({ role, user }: AdminHeaderProps) {
     const initials = getInitials(user.name);
 
     return (
-        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-                {/* Left: Logo + WebAdmin */}
-                <div className="flex items-center gap-4 min-w-0">
+        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200 font-sans">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+                {/* Left: Logo + WebAdmin + Nav */}
+                <div className="flex items-center gap-3 shrink-0">
                     <Link
                         href="/admin"
-                        className="inline-flex items-center gap-2.5 shrink-0 group focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl pr-1"
+                        className="inline-flex items-center gap-2 shrink-0 group focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl pr-1"
                     >
                         <Logo
                             variant="icon"
@@ -150,9 +150,9 @@ export function AdminHeader({ role, user }: AdminHeaderProps) {
                     {/* Desktop Navigation (>= 900px) */}
                     <nav
                         aria-label="Navegación de administración"
-                        className="hidden min-[900px]:flex items-center gap-1"
+                        className="hidden min-[900px]:flex items-center gap-1 shrink-0"
                     >
-                        {primaryItems.map((item) => {
+                        {SHARED_NAV_ITEMS.map((item) => {
                             const Icon = item.icon;
                             const active = isNavItemActive(pathname, item);
                             return (
@@ -171,6 +171,26 @@ export function AdminHeader({ role, user }: AdminHeaderProps) {
                             );
                         })}
 
+                        {isAdmin &&
+                            ADMIN_PRIMARY_ITEMS.map((item) => {
+                                const Icon = item.icon;
+                                const active = isNavItemActive(pathname, item);
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        className={`hidden xl:inline-flex min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap ${
+                                            active
+                                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent'
+                                        }`}
+                                    >
+                                        <Icon className="w-4 h-4 shrink-0" />
+                                        <span>{item.label}</span>
+                                    </Link>
+                                );
+                            })}
+
                         {isAdmin && (
                             <div className="relative">
                                 <button
@@ -179,9 +199,11 @@ export function AdminHeader({ role, user }: AdminHeaderProps) {
                                     aria-expanded={moreOpen}
                                     aria-haspopup="menu"
                                     className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                                        isMoreActive
+                                        isSecondaryMoreActive
                                             ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent'
+                                            : isCompactPrimaryMoreActive
+                                              ? 'max-xl:bg-indigo-50 max-xl:text-indigo-700 max-xl:border-indigo-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent'
+                                              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent'
                                     }`}
                                 >
                                     <span>Más</span>
@@ -203,6 +225,30 @@ export function AdminHeader({ role, user }: AdminHeaderProps) {
                                             role="menu"
                                             className="absolute left-0 mt-1.5 w-52 bg-white rounded-2xl border border-slate-200 shadow-lg py-1.5 z-20"
                                         >
+                                            {ADMIN_PRIMARY_ITEMS.map((item) => {
+                                                const Icon = item.icon;
+                                                const active = isNavItemActive(
+                                                    pathname,
+                                                    item
+                                                );
+                                                return (
+                                                    <Link
+                                                        key={item.href}
+                                                        href={item.href}
+                                                        role="menuitem"
+                                                        onClick={() => setMoreOpen(false)}
+                                                        className={`xl:hidden px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                                                            active
+                                                                ? 'bg-indigo-50 text-indigo-700'
+                                                                : 'text-slate-700 hover:bg-slate-50'
+                                                        }`}
+                                                    >
+                                                        <Icon className="w-4 h-4 shrink-0" />
+                                                        <span>{item.label}</span>
+                                                    </Link>
+                                                );
+                                            })}
+                                            <div className="xl:hidden my-1 border-t border-slate-100" />
                                             {ADMIN_SECONDARY_ITEMS.map((item) => {
                                                 const Icon = item.icon;
                                                 const active = isNavItemActive(
@@ -239,10 +285,11 @@ export function AdminHeader({ role, user }: AdminHeaderProps) {
                     {isAdmin && (
                         <Link
                             href="/admin/leads/new"
-                            className="hidden xl:inline-flex min-h-[38px] px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap"
+                            className="hidden min-[900px]:inline-flex min-h-[38px] px-2.5 xl:px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0"
                         >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Nuevo lead</span>
+                            <Plus className="w-3.5 h-3.5 shrink-0" />
+                            <span className="xl:hidden">Lead</span>
+                            <span className="hidden xl:inline">Nuevo lead</span>
                         </Link>
                     )}
 
@@ -250,32 +297,32 @@ export function AdminHeader({ role, user }: AdminHeaderProps) {
                         href="/"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hidden min-[900px]:inline-flex min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap"
+                        className="hidden min-[900px]:inline-flex min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                     >
-                        <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span>Ver web</span>
                     </Link>
 
-                    <div className="hidden min-[900px]:flex items-center gap-2 pl-2 border-l border-slate-200">
+                    <div className="hidden min-[900px]:flex items-center gap-2 pl-2 border-l border-slate-200 shrink-0">
                         <div
                             className="w-8 h-8 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0"
                             title={user.email || user.name}
                         >
                             {initials}
                         </div>
-                        <span className="hidden lg:inline text-xs font-semibold text-slate-700 max-w-[130px] truncate">
+                        <span className="hidden 2xl:inline text-xs font-semibold text-slate-700 max-w-[140px] truncate">
                             {user.name}
                         </span>
                     </div>
 
-                    <form action={logoutAdmin} className="hidden min-[900px]:block">
+                    <form action={logoutAdmin} className="hidden min-[900px]:block shrink-0">
                         <button
                             type="submit"
                             title="Cerrar sesión"
                             aria-label="Cerrar sesión"
-                            className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                            className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer shrink-0"
                         >
-                            <LogOut className="w-4 h-4" />
+                            <LogOut className="w-4 h-4 shrink-0" />
                             <span className="hidden 2xl:inline">Cerrar sesión</span>
                         </button>
                     </form>
