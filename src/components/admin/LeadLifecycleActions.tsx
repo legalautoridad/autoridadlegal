@@ -11,6 +11,8 @@ import {
     Loader2,
     RotateCcw,
     UserCheck,
+    UserMinus,
+    UserPlus,
     X,
 } from 'lucide-react';
 import {
@@ -20,12 +22,13 @@ import {
     LEAD_STATUS_LABELS,
     type DiscardReason,
     type LeadStatus,
-} from '@/lib/constants/leads';
+} from '@/lib/crm/constants';
 import {
     discardLeadAction,
     openCaseFromLeadAction,
     reopenLeadAction,
 } from '@/lib/actions/crm-lifecycle';
+import { assignLead } from '@/lib/crm/actions';
 
 export interface ActiveLawyerOption {
     id: string;
@@ -39,6 +42,8 @@ interface LeadLifecycleActionsProps {
     isAdmin: boolean;
     currentUserId: string;
     claimedBy: string | null;
+    claimedAt?: string | null;
+    claimedByLabel?: string | null;
     convertedCaseId: string | null;
     convertedClientId: string | null;
     convertedAt: string | null;
@@ -49,12 +54,40 @@ interface LeadLifecycleActionsProps {
     activeLawyers: ActiveLawyerOption[];
 }
 
+function formatRelativeSpanish(iso: string | null | undefined): string | null {
+    if (!iso) return null;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return null;
+    const diffSec = Math.round((Date.now() - d.getTime()) / 1000);
+    if (diffSec < 60) return 'hace un momento';
+    const diffMin = Math.round(diffSec / 60);
+    if (diffMin < 60) {
+        return diffMin === 1 ? 'hace 1 minuto' : `hace ${diffMin} minutos`;
+    }
+    const diffHours = Math.round(diffMin / 60);
+    if (diffHours < 24) {
+        return diffHours === 1 ? 'hace 1 hora' : `hace ${diffHours} horas`;
+    }
+    const diffDays = Math.round(diffHours / 24);
+    if (diffDays < 30) {
+        return diffDays === 1 ? 'hace 1 día' : `hace ${diffDays} días`;
+    }
+    return `el ${d.toLocaleDateString('es-ES', {
+        timeZone: 'Europe/Madrid',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    })}`;
+}
+
 export function LeadLifecycleActions({
     leadId,
     status,
     isAdmin,
     currentUserId,
     claimedBy,
+    claimedAt,
+    claimedByLabel,
     convertedCaseId,
     convertedClientId,
     convertedAt,
@@ -69,24 +102,64 @@ export function LeadLifecycleActions({
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-    const [selectedLawyerId, setSelectedLawyerId] = useState<string>(
-        claimedBy || currentUserId
-    );
+    // Unassign confirmation dialog state (admin)
+    const [showUnassignConfirm, setShowUnassignConfirm] = useState(false);
 
     // Discard dialog state
     const [showDiscardModal, setShowDiscardModal] = useState(false);
     const [reason, setReason] = useState<DiscardReason | ''>('');
     const [notes, setNotes] = useState('');
 
+    const canAssign = status === 'new' || status === 'contacted';
+    const relativeClaimed = formatRelativeSpanish(claimedAt);
+    const resolvedLawyerName =
+        claimedByLabel ||
+        (claimedBy
+            ? activeLawyers.find((l) => l.id === claimedBy)?.full_name ||
+              activeLawyers.find((l) => l.id === claimedBy)?.email ||
+              'Abogado asignado'
+            : null);
+
+    const hasClaimedInActiveList =
+        !claimedBy || activeLawyers.some((l) => l.id === claimedBy);
+
+    const runAssignment = (targetLawyerId: string | null, successText: string) => {
+        setErrorMessage(null);
+        setSuccessMessage(null);
+
+        startTransition(async () => {
+            const res = await assignLead(leadId, targetLawyerId);
+            if (!res.ok) {
+                setErrorMessage(res.error);
+                return;
+            }
+            setShowUnassignConfirm(false);
+            setSuccessMessage(successText);
+            router.refresh();
+        });
+    };
+
+    const handleAdminSelectChange = (value: string) => {
+        if (!value) {
+            if (!claimedBy) return;
+            setErrorMessage(null);
+            setShowUnassignConfirm(true);
+            return;
+        }
+        if (value === claimedBy) return;
+
+        const targetLawyer = activeLawyers.find((l) => l.id === value);
+        const label =
+            targetLawyer?.full_name || targetLawyer?.email || 'el abogado';
+        runAssignment(value, `Lead asignado a ${label}`);
+    };
+
     const handleOpenCase = () => {
         setErrorMessage(null);
         setSuccessMessage(null);
 
         startTransition(async () => {
-            const res = await openCaseFromLeadAction(
-                leadId,
-                isAdmin ? selectedLawyerId || null : null
-            );
+            const res = await openCaseFromLeadAction(leadId, null);
             if (!res.success || !res.data) {
                 setErrorMessage(res.error || 'No se pudo abrir el caso.');
                 return;
@@ -153,27 +226,8 @@ export function LeadLifecycleActions({
                     </span>
                 </div>
 
-                {(status === 'new' || status === 'contacted') && (
+                {canAssign && (
                     <div className="flex flex-wrap items-center gap-2.5">
-                        {isAdmin && activeLawyers.length > 0 && (
-                            <select
-                                aria-label="Asignar caso a abogado"
-                                value={selectedLawyerId}
-                                onChange={(e) => setSelectedLawyerId(e.target.value)}
-                                disabled={isPending}
-                                className="min-h-[40px] px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                            >
-                                <option value={currentUserId}>Asignarme a mí</option>
-                                {activeLawyers
-                                    .filter((l) => l.id !== currentUserId)
-                                    .map((lawyer) => (
-                                        <option key={lawyer.id} value={lawyer.id}>
-                                            {lawyer.full_name || lawyer.email}
-                                        </option>
-                                    ))}
-                            </select>
-                        )}
-
                         <button
                             type="button"
                             disabled={isPending}
@@ -243,6 +297,90 @@ export function LeadLifecycleActions({
                 )}
             </div>
 
+            {/* Dedicated Assigned Lawyer Block (hidden for converted or discarded leads) */}
+            {canAssign && (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5 min-w-0">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Abogado asignado
+                        </p>
+                        {claimedBy ? (
+                            <p className="text-sm font-semibold text-slate-900">
+                                {!isAdmin && claimedBy === currentUserId
+                                    ? 'Asignado a ti'
+                                    : `Asignado a ${resolvedLawyerName}`}
+                                {relativeClaimed ? (
+                                    <span className="font-normal text-slate-500">
+                                        {' '}
+                                        · {relativeClaimed}
+                                    </span>
+                                ) : null}
+                            </p>
+                        ) : (
+                            <p className="text-sm text-slate-600">
+                                Sin abogado asignado
+                            </p>
+                        )}
+                    </div>
+
+                    {isAdmin ? (
+                        <div className="sm:w-64 shrink-0">
+                            <select
+                                aria-label="Abogado asignado"
+                                value={claimedBy || ''}
+                                disabled={isPending}
+                                onChange={(e) =>
+                                    handleAdminSelectChange(e.target.value)
+                                }
+                                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
+                            >
+                                <option value="">Sin asignar</option>
+                                {!hasClaimedInActiveList && claimedBy && (
+                                    <option value={claimedBy}>
+                                        {resolvedLawyerName}
+                                    </option>
+                                )}
+                                {activeLawyers.map((lawyer) => (
+                                    <option key={lawyer.id} value={lawyer.id}>
+                                        {lawyer.full_name || lawyer.email}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    ) : !claimedBy ? (
+                        <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() =>
+                                runAssignment(currentUserId, 'Lead asignado a ti')
+                            }
+                            className="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                        >
+                            {isPending ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                                <UserPlus className="w-4 h-4" />
+                            )}
+                            <span>Asignarme</span>
+                        </button>
+                    ) : claimedBy === currentUserId ? (
+                        <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => runAssignment(null, 'Lead liberado')}
+                            className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                        >
+                            {isPending ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                                <UserMinus className="w-4 h-4" />
+                            )}
+                            <span>Liberar</span>
+                        </button>
+                    ) : null}
+                </div>
+            )}
+
             {status === 'converted' && convertedAt && (
                 <p className="text-xs text-slate-500">
                     Convertido el{' '}
@@ -267,7 +405,8 @@ export function LeadLifecycleActions({
                     </p>
                     {discardNotes && (
                         <p>
-                            <span className="font-bold text-slate-900">Notas:</span> {discardNotes}
+                            <span className="font-bold text-slate-900">Notas:</span>{' '}
+                            {discardNotes}
                         </p>
                     )}
                     <p className="text-xs text-slate-500">
@@ -303,6 +442,59 @@ export function LeadLifecycleActions({
                 >
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span>{successMessage}</span>
+                </div>
+            )}
+
+            {/* Confirm Unassign Modal (Admin) */}
+            {showUnassignConfirm && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="unassign-lead-title"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+                >
+                    <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3
+                                id="unassign-lead-title"
+                                className="text-lg font-bold text-slate-900"
+                            >
+                                Quitar asignación
+                            </h3>
+                            <button
+                                type="button"
+                                aria-label="Cerrar"
+                                onClick={() => setShowUnassignConfirm(false)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <p className="text-sm text-slate-700">
+                            El lead volverá a Nuevo y quedará libre.
+                        </p>
+
+                        <div className="flex justify-end gap-2.5 pt-2">
+                            <button
+                                type="button"
+                                disabled={isPending}
+                                onClick={() => setShowUnassignConfirm(false)}
+                                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                disabled={isPending}
+                                onClick={() => runAssignment(null, 'Lead liberado')}
+                                className="min-h-[42px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                            >
+                                {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                                <span>Confirmar</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
 

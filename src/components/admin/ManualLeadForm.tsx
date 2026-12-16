@@ -829,25 +829,27 @@ export function ManualLeadForm({
                     </div>
                 </div>
 
-                <label
-                    htmlFor="lead-assign-to-me"
-                    className="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors"
-                >
-                    <input
-                        id="lead-assign-to-me"
-                        name="assign_to_me"
-                        type="checkbox"
-                        checked={assignToMe}
-                        onChange={(e) => setAssignToMe(e.target.checked)}
-                        className="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <div>
-                        <span className="text-sm font-bold text-slate-900 block">Asignármelo</span>
-                        <span className="text-xs text-slate-500">
-                            Marca este lead como ya reclamado por tu usuario.
-                        </span>
-                    </div>
-                </label>
+                {mode === 'create' && (
+                    <label
+                        htmlFor="lead-assign-to-me"
+                        className="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors"
+                    >
+                        <input
+                            id="lead-assign-to-me"
+                            name="assign_to_me"
+                            type="checkbox"
+                            checked={assignToMe}
+                            onChange={(e) => setAssignToMe(e.target.checked)}
+                            className="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <div>
+                            <span className="text-sm font-bold text-slate-900 block">Asignármelo</span>
+                            <span className="text-xs text-slate-500">
+                                Marca este lead como ya reclamado por tu usuario.
+                            </span>
+                        </div>
+                    </label>
+                )}
             </section>
 
             {/* Submit Actions */}

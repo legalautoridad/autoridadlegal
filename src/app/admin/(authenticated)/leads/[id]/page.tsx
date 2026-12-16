@@ -42,28 +42,64 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
         redirect('/');
     }
 
-    const [{ data: lead, error: leadError }, { data: courtsRows }, { data: lawyersRows }] =
-        await Promise.all([
-            supabase
-                .from('leads')
-                .select(
-                    'id, name, phone, email, systemin, city, incident_type, incident_date_time, judicial_district, rate, has_citation, citation_date_time, jail, priors, priors_details, work_status, needs_license_for_work, dependents, income_data, concerns, internal_notes, contact_date_time, is_taken, claimed_by, calculated_price, created_at, conversation, status, converted_at, converted_case_id, discard_reason, discard_notes, discarded_at, discarded_by'
-                )
-                .eq('id', id)
-                .single(),
-            supabase
-                .from('courts')
-                .select('judicial_district, name')
-                .order('judicial_district', { ascending: true }),
-            supabase
-                .from('lawyer_members')
-                .select('id, full_name, email')
-                .eq('is_active', true)
-                .order('full_name', { ascending: true }),
-        ]);
+    const [
+        { data: lead, error: leadError },
+        { data: courtsRows },
+        { data: lawyersRows },
+        { data: usersRows },
+    ] = await Promise.all([
+        supabase
+            .from('leads')
+            .select(
+                'id, name, phone, email, systemin, city, incident_type, incident_date_time, judicial_district, rate, has_citation, citation_date_time, jail, priors, priors_details, work_status, needs_license_for_work, dependents, income_data, concerns, internal_notes, contact_date_time, is_taken, claimed_by, claimed_at, calculated_price, created_at, conversation, status, converted_at, converted_case_id, discard_reason, discard_notes, discarded_at, discarded_by'
+            )
+            .eq('id', id)
+            .single(),
+        supabase
+            .from('courts')
+            .select('judicial_district, name')
+            .order('judicial_district', { ascending: true }),
+        supabase
+            .from('lawyer_members')
+            .select('id, full_name, email')
+            .eq('is_active', true)
+            .order('full_name', { ascending: true }),
+        actor.isAdmin
+            ? supabase.from('users').select('id, email')
+            : Promise.resolve({ data: null }),
+    ]);
 
     if (leadError || !lead) {
         notFound();
+    }
+
+    const assigneeNameById: Record<string, string> = {};
+    for (const l of lawyersRows || []) {
+        assigneeNameById[l.id] = l.full_name || l.email;
+    }
+    for (const u of usersRows || []) {
+        if (!assigneeNameById[u.id] && u.email) {
+            assigneeNameById[u.id] = u.email;
+        }
+    }
+    if (user.id && !assigneeNameById[user.id] && user.email) {
+        assigneeNameById[user.id] = user.email;
+    }
+
+    let claimedByLabel: string | null = null;
+    if (lead.claimed_by) {
+        claimedByLabel = assigneeNameById[lead.claimed_by] || null;
+        if (!claimedByLabel) {
+            const { data: claimedLawyer } = await supabase
+                .from('lawyer_members')
+                .select('full_name, email')
+                .eq('id', lead.claimed_by)
+                .maybeSingle();
+            claimedByLabel =
+                claimedLawyer?.full_name ||
+                claimedLawyer?.email ||
+                'Abogado asignado';
+        }
     }
 
     let convertedClientId: string | null = null;
@@ -155,6 +191,8 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
                     isAdmin={actor.isAdmin}
                     currentUserId={user.id}
                     claimedBy={lead.claimed_by || null}
+                    claimedAt={lead.claimed_at || null}
+                    claimedByLabel={claimedByLabel}
                     convertedCaseId={lead.converted_case_id || null}
                     convertedClientId={convertedClientId}
                     convertedAt={lead.converted_at || null}

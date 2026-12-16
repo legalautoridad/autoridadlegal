@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient, createAdminClient } from '../supabase/server'
+import { createClient } from '../supabase/server'
 import { revalidatePath } from 'next/cache'
 
 export type DashboardData = {
@@ -108,18 +108,13 @@ export async function claimLead(leadId: string) {
     if (leadError || !lead) throw new Error('Lead not found')
     if (lead.is_taken) throw new Error('Lead already taken')
 
-    // 2. Mark lead as taken (Use Admin Client to bypass RLS on leads table)
-    const adminSupabase = await createAdminClient()
-    const { error: updateLeadError } = await adminSupabase
-        .from('leads')
-        .update({
-            is_taken: true,
-            claimed_by: user.id,
-            claimed_at: new Date().toISOString()
-        })
-        .eq('id', leadId)
+    // 2. Assign lead via assign_lead RPC using the lawyer's session
+    const { error: assignLeadError } = await supabase.rpc('assign_lead', {
+        p_lead_id: leadId,
+        p_lawyer_id: user.id,
+    })
 
-    if (updateLeadError) throw new Error('Failed to claim lead')
+    if (assignLeadError) throw new Error(assignLeadError.message || 'Failed to claim lead')
 
     // 3. Copy to cases table
     const { error: createCaseError } = await supabase
@@ -203,20 +198,7 @@ export async function cancelCase(caseId: string) {
         throw new Error('Solo se pueden cancelar casos en estado ABIERTO')
     }
 
-    if (caseData.lead_id) {
-        // 2. Mark lead as NOT taken (using admin client to bypass RLS)
-        const adminSupabase = await createAdminClient()
-        await adminSupabase
-            .from('leads')
-            .update({
-                is_taken: false,
-                claimed_by: null,
-                claimed_at: null
-            })
-            .eq('id', caseData.lead_id)
-    }
-
-    // 3. Mark case as CANCELLED (so it disappears from active lists)
+    // 2. Mark case as CANCELLED (converted leads stay converted; never reset claimed_by directly)
     await supabase
         .from('cases')
         .update({ status: 'CANCELLED' })

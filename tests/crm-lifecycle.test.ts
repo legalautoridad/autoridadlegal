@@ -7,6 +7,8 @@ import {
     LEAD_STATUS_LABELS,
     LEAD_STATUS_VALUES,
 } from '../src/lib/constants/leads';
+import { mapLeadAssignmentError } from '../src/lib/crm/constants';
+import { assignLeadSchema } from '../src/lib/crm/lead-assignment-schema';
 import {
     discardLeadSchema,
     openCaseForClientSchema,
@@ -76,4 +78,38 @@ test('openCaseForClientSchema and discardLeadSchema validate inputs properly', (
         reason: 'inventado',
     });
     assert.strictEqual(invalidReason.success, false);
+});
+
+test('Lead contacted label is Asignado and assignLeadSchema + error mapper work', () => {
+    assert.strictEqual(LEAD_STATUS_LABELS.contacted, 'Asignado');
+    assert.strictEqual(
+        mapLeadAssignmentError({ code: '22023', message: 'Converted' }),
+        'El lead ya tiene caso o está descartado'
+    );
+    assert.strictEqual(
+        mapLeadAssignmentError({ code: '42501', message: 'Forbidden' }),
+        'No tienes permiso'
+    );
+    assert.strictEqual(
+        mapLeadAssignmentError({ code: 'P0002', message: 'Not found' }),
+        'No encontrado'
+    );
+
+    const assignOk = assignLeadSchema.safeParse({
+        leadId: '11111111-1111-4111-8111-111111111111',
+        lawyerId: '22222222-2222-4222-8222-222222222222',
+    });
+    assert.strictEqual(assignOk.success, true);
+
+    const unassignOk = assignLeadSchema.safeParse({
+        leadId: '11111111-1111-4111-8111-111111111111',
+        lawyerId: null,
+    });
+    assert.strictEqual(unassignOk.success, true);
+
+    const invalidLawyer = assignLeadSchema.safeParse({
+        leadId: '11111111-1111-4111-8111-111111111111',
+        lawyerId: 'invalid',
+    });
+    assert.strictEqual(invalidLawyer.success, false);
 });

@@ -64,6 +64,13 @@ export interface OpenCaseFromLeadResult {
     already_converted: boolean;
 }
 
+export interface AssignLeadResult {
+    lead_id: string;
+    claimed_by: string | null;
+    status: LeadStatusCode;
+    changed: boolean;
+}
+
 export interface Database {
     public: {
         Tables: {
@@ -354,6 +361,13 @@ export interface Database {
                     p_case_id?: string | null;
                 };
                 Returns: string;
+            };
+            assign_lead: {
+                Args: {
+                    p_lead_id: string;
+                    p_lawyer_id: string | null;
+                };
+                Returns: AssignLeadResult;
             };
         };
     };

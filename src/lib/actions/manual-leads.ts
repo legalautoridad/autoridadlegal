@@ -209,7 +209,7 @@ export async function updateLead(
 
     const { data: existing, error: fetchError } = await auth.supabase
         .from('leads')
-        .select('id, systemin, is_taken, claimed_by, claimed_at')
+        .select('id, systemin')
         .eq('id', leadId)
         .single();
 
@@ -250,9 +250,6 @@ export async function updateLead(
         internal_notes: parsed.internal_notes,
         contact_date_time: madridDateTimeLocalToUtcIso(parsed.contact_date_time),
         calculated_price: parsed.calculated_price,
-        is_taken: parsed.assign_to_me,
-        claimed_by: parsed.assign_to_me ? existing.claimed_by || auth.user.id : null,
-        claimed_at: parsed.assign_to_me ? existing.claimed_at || nowIso : null,
         lastUpdate: nowIso,
     };
 

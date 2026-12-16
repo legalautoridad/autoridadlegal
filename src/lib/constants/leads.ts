@@ -64,7 +64,7 @@ export type LeadStatus = (typeof LEAD_STATUS_VALUES)[number];
 
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
     new: 'Nuevo',
-    contacted: 'En contacto',
+    contacted: 'Asignado',
     converted: 'Convertido',
     discarded: 'Descartado',
 };
