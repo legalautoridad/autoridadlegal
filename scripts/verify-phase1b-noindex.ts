@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
 import { TARGET_MUNICIPIOS, VALID_SERVICES } from '../src/lib/db/cobertura';
 import sitemap from '../src/app/sitemap';
-import { generateMetadata } from '../src/app/(legal-silos)/[service]/[city]/page';
+import { generateMetadata } from '../src/app/(site)/(legal-silos)/[service]/[city]/page';
 
 async function main() {
     console.log('--- Verifying Phase 1B.3 Noindex & Sitemap Rules ---');

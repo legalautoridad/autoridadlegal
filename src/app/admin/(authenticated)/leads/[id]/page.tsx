@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft, MessageSquare, ChevronDown } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { getCrmActor } from '@/lib/actions/crm-lifecycle';
 import {
     ManualLeadForm,
     type CourtOption,
@@ -36,13 +37,8 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
         redirect('/admin/login');
     }
 
-    const { data: admin } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .single();
-
-    if (!admin || (admin.role !== 'ADMIN' && admin.role !== 'SUPERADMIN')) {
+    const actor = await getCrmActor();
+    if (!actor) {
         redirect('/');
     }
 
@@ -156,7 +152,7 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
                 <LeadLifecycleActions
                     leadId={lead.id}
                     status={resolvedStatus}
-                    isAdmin={admin.role === 'ADMIN' || admin.role === 'SUPERADMIN'}
+                    isAdmin={actor.isAdmin}
                     currentUserId={user.id}
                     claimedBy={lead.claimed_by || null}
                     convertedCaseId={lead.converted_case_id || null}

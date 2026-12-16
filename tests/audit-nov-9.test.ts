@@ -7,8 +7,8 @@ import { getSitewideJsonLdV6 } from '../src/lib/seo/home-jsonld';
 import { PHONE_CALL_E164, WHATSAPP_URL } from '../src/lib/contact';
 
 test('1. Meta descriptions in Home and /honorarios are ≤ 155 characters', () => {
-    const homeContent = fs.readFileSync(path.join(process.cwd(), 'src/app/(home)/page.tsx'), 'utf-8');
-    const honorariosContent = fs.readFileSync(path.join(process.cwd(), 'src/app/honorarios/page.tsx'), 'utf-8');
+    const homeContent = fs.readFileSync(path.join(process.cwd(), 'src/app/(site)/(home)/page.tsx'), 'utf-8');
+    const honorariosContent = fs.readFileSync(path.join(process.cwd(), 'src/app/(site)/honorarios/page.tsx'), 'utf-8');
 
     // Extract description from Home
     const homeDescMatch = /description:\s*["'`]([^"'`]+)["'`]/.exec(homeContent);
@@ -51,7 +51,7 @@ test('3. ReviewedBy date formatting and practical_reviewed gating', () => {
     assert.strictEqual(formattedAnother, '22 de julio de 2026');
 
     // In juzgados page, verify ReviewedBy is only rendered when court.practicalReviewed is true
-    const juzgadosContent = fs.readFileSync(path.join(process.cwd(), 'src/app/juzgados/[slug]/page.tsx'), 'utf-8');
+    const juzgadosContent = fs.readFileSync(path.join(process.cwd(), 'src/app/(site)/juzgados/[slug]/page.tsx'), 'utf-8');
     assert.ok(juzgadosContent.includes('court.practicalReviewed && court.lastReviewed'));
 });
 
@@ -91,7 +91,7 @@ test('4. Organization JSON-LD has both contactPoints (emergency + WhatsApp suppo
 
 test('5. No SpeedTrap or radar points published in district pages', () => {
     const districtContent = fs.readFileSync(path.join(process.cwd(), 'src/lib/db/district-content.ts'), 'utf-8');
-    const juzgadoPage = fs.readFileSync(path.join(process.cwd(), 'src/app/juzgados/[slug]/page.tsx'), 'utf-8');
+    const juzgadoPage = fs.readFileSync(path.join(process.cwd(), 'src/app/(site)/juzgados/[slug]/page.tsx'), 'utf-8');
 
     // Verify filter excludes SpeedTraps and radars
     assert.ok(districtContent.includes('radar'));

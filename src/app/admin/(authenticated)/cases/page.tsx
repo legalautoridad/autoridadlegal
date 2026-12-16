@@ -260,7 +260,7 @@ export default async function AdminCasesPage({ searchParams }: AdminCasesPagePro
                 <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div className="space-y-1">
                         <Link
-                            href={actor.isAdmin ? '/admin/dashboard' : '/lawyer/dashboard'}
+                            href="/admin"
                             className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition-colors"
                         >
                             <ArrowLeft className="w-4 h-4" />

@@ -61,7 +61,7 @@ export async function adminLogin(formData: FormData) {
         return { error: 'Acceso denegado. Este panel es solo para administradores.' };
     }
 
-    return redirect('/admin/dashboard');
+    return redirect('/admin');
 }
 
 export async function login(formData: FormData) {

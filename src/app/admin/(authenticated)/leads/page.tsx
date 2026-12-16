@@ -13,6 +13,7 @@ import {
     Ban,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { getCrmActor } from '@/lib/actions/crm-lifecycle';
 import {
     DISCARD_REASON_LABELS,
     INCIDENT_TYPE_LABELS,
@@ -55,13 +56,8 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
         redirect('/admin/login');
     }
 
-    const { data: admin } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .single();
-
-    if (!admin || (admin.role !== 'ADMIN' && admin.role !== 'SUPERADMIN')) {
+    const actor = await getCrmActor();
+    if (!actor) {
         redirect('/');
     }
 
@@ -111,7 +107,7 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
                 <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div className="space-y-1">
                         <Link
-                            href="/admin/dashboard"
+                            href="/admin"
                             className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 transition-colors"
                         >
                             <ArrowLeft className="w-4 h-4" />
@@ -132,13 +128,15 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
                         >
                             Clientes
                         </Link>
-                        <Link
-                            href="/admin/leads/new"
-                            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm transition-colors inline-flex items-center justify-center gap-2 shrink-0"
-                        >
-                            <Plus className="w-4 h-4" />
-                            <span>Nuevo lead</span>
-                        </Link>
+                        {actor.isAdmin && (
+                            <Link
+                                href="/admin/leads/new"
+                                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm transition-colors inline-flex items-center justify-center gap-2 shrink-0"
+                            >
+                                <Plus className="w-4 h-4" />
+                                <span>Nuevo lead</span>
+                            </Link>
+                        )}
                     </div>
                 </header>
 
