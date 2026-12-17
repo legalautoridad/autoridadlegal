@@ -81,7 +81,7 @@ export function generateGuaranteeCertificate(data: CertificateData): Blob {
         startY: 100,
         head: [['CONCEPTO', 'IMPORTE']],
         body: [
-            ['PRECIO MÁXIMO GARANTIZADO (IVA INC.)', `${data.totalPrice.toFixed(2)} €`],
+            ['HONORARIOS BASE (SIN IVA)', `${data.totalPrice.toFixed(2)} €`],
             ['RESERVA ABONADA (PLATAFORMA)', `-${data.reservationAmount.toFixed(2)} €`],
             ['', ''], // Spacer
             [{ content: 'RESTANTE A PAGAR AL ABOGADO', styles: { fontStyle: 'bold', fillColor: [240, 240, 240] } }, { content: `${remainingAmount.toFixed(2)} €`, styles: { fontStyle: 'bold', fillColor: [240, 240, 240] } }]

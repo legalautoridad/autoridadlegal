@@ -6,9 +6,10 @@ import { DynamicCtaObserver } from './DynamicCtaObserver';
 
 interface LeadInteractiveSectionProps {
     initialLocation: string;
+    penalPriceLabel?: string;
 }
 
-export function LeadInteractiveSection({ initialLocation }: LeadInteractiveSectionProps) {
+export function LeadInteractiveSection({ initialLocation, penalPriceLabel }: LeadInteractiveSectionProps) {
     return (
         <LeadProvider initialLocation={initialLocation}>
             <section className="py-20 bg-slate-100 border-y border-slate-200">
@@ -23,7 +24,7 @@ export function LeadInteractiveSection({ initialLocation }: LeadInteractiveSecti
 
                     <div className="grid lg:grid-cols-2 gap-10 items-stretch max-w-6xl mx-auto">
                         <BacInputForm />
-                        <DynamicCtaObserver />
+                        <DynamicCtaObserver penalPriceLabel={penalPriceLabel} />
                     </div>
                 </div>
             </section>

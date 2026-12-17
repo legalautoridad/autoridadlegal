@@ -1,6 +1,15 @@
 import { Metadata } from 'next';
 import { FileText, ShieldCheck, CreditCard, Lock, Clock, Scale, AlertCircle, CheckCircle2, UserCheck } from 'lucide-react';
 import { DEFAULT_OG_IMAGE } from '@/lib/config';
+import {
+    CONSULTAR_HONORARIOS_LABEL,
+    formatEUR,
+    formatEURCompact,
+    getPublicPricing,
+    getServicePricing,
+    splitPayment,
+} from '@/lib/pricing/public';
+import { PriceDisclaimer } from '@/components/pricing/PriceDisclaimer';
 
 export const metadata: Metadata = {
     title: 'Términos y Condiciones de Contratación | Autoridad Legal',
@@ -36,8 +45,29 @@ export const metadata: Metadata = {
     },
 };
 
-export default function TermsPage() {
-    const updatedDate = "22 de julio de 2026";
+export default async function TermsPage() {
+    const pricing = await getPublicPricing();
+    const baseFee = pricing.available ? getServicePricing(pricing, 'alcoholemia')?.base : null;
+    const splitOpt = pricing.paymentOptions.find((o) => o.kind === 'split');
+    const firstPct = splitOpt?.firstPaymentPct ?? 60;
+    const secondDays = splitOpt?.secondPaymentDays ?? 30;
+    const splitBreakdown = baseFee
+        ? splitPayment(
+              baseFee.amount,
+              { firstPaymentPct: firstPct },
+              baseFee.vatRate,
+              pricing.showVatInclusivePrice
+          )
+        : null;
+
+    const fixedSupplementsText = pricing.available
+        ? pricing.supplements
+              .filter((s) => s.pricingMode === 'fixed' && s.amount !== null)
+              .map((s) => `${s.name} (+${formatEURCompact(s.amount)} + IVA)`)
+              .join(', ')
+        : '';
+
+    const updatedDate = pricing.available ? pricing.validFromDisplay : '22 de julio de 2026';
 
     return (
         <main className="min-h-screen bg-slate-900 text-white py-16 md:py-24 px-4 md:px-8 font-sans">
@@ -124,7 +154,23 @@ export default function TermsPage() {
                         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-white/10 pb-4">
                             <div>
                                 <span className="text-emerald-400 text-xs font-bold uppercase tracking-wider">Tarifa Base Juicio Rápido con Conformidad</span>
-                                <h3 className="text-3xl font-extrabold text-white">680,00 €</h3>
+                                {baseFee ? (
+                                    <div className="space-y-1">
+                                        <h3 className="text-3xl font-extrabold text-white">
+                                            {formatEURCompact(baseFee.amount)}{' '}
+                                            <span className="text-base font-semibold text-slate-300">+ IVA</span>
+                                        </h3>
+                                        {pricing.showVatInclusivePrice && (
+                                            <p className="text-xs text-slate-300">
+                                                Total con IVA: {formatEUR(baseFee.amountWithVat)}
+                                            </p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <h3 className="text-2xl font-extrabold text-white">
+                                        {CONSULTAR_HONORARIOS_LABEL}
+                                    </h3>
+                                )}
                             </div>
                             <span className="px-3.5 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">
                                 Procurador de los Tribunales Incluido
@@ -139,25 +185,44 @@ export default function TermsPage() {
                             <div className="p-4 rounded-2xl bg-slate-900 border border-white/10 space-y-1">
                                 <p className="text-amber-400 font-bold text-sm">⚡ Suplementos Tasados</p>
                                 <p className="text-slate-300 text-xs leading-relaxed">
-                                    Conductor profesional (+500 €), reincidencia (+200 €), riesgo de prisión (+300 €), asistencia urgente en comisaría (+500 €) o no conformidad (+300 €).
+                                    {fixedSupplementsText ||
+                                        'Los suplementos aplicables según circunstancias procesales se comunican siempre por escrito antes de la firma.'}
                                 </p>
                             </div>
 
                             <div className="p-4 rounded-2xl bg-slate-900 border border-white/10 space-y-1">
                                 <p className="text-emerald-400 font-bold text-sm">💳 Financiación a Medida</p>
                                 <p className="text-slate-300 text-xs leading-relaxed">
-                                    Opción de financiar el importe en cuotas de 3, 6 o 12 meses a través de entidades financieras colaboradoras como SeQura o Klarna.
+                                    Opción de financiar el importe en cuotas de 3, 6 o 12 meses a través de entidades financieras colaboradoras como Klarna o Stripe.
                                 </p>
                             </div>
                         </div>
 
                         {/* Protocolo 60/40 */}
                         <div className="p-4 rounded-2xl bg-slate-900/80 border border-blue-500/30 space-y-2 mt-2">
-                            <p className="text-blue-400 font-bold text-sm">🛡️ Modalidad Híbrida 60/40</p>
+                            <p className="text-blue-400 font-bold text-sm">🛡️ Modalidad Híbrida {firstPct}/{Math.round(100 - firstPct)}</p>
                             <p className="text-slate-300 text-xs md:text-sm leading-relaxed">
-                                La modalidad 60/40 permite realizar un primer abono del 60 % de los honorarios (408 € en el servicio base) al formalizar el encargo. El 40 % restante (272 €) se abona a los 30 días.
+                                {splitBreakdown
+                                    ? `La modalidad ${firstPct}/${Math.round(100 - firstPct)} permite realizar un primer abono del ${firstPct} % (${formatEUR(splitBreakdown.firstWithoutVat)} sin IVA${
+                                          pricing.showVatInclusivePrice
+                                              ? ` · ${formatEUR(splitBreakdown.firstWithVat)} con IVA`
+                                              : ''
+                                      }) al formalizar el encargo. El ${Math.round(100 - firstPct)} % restante (${formatEUR(splitBreakdown.secondWithoutVat)} sin IVA${
+                                          pricing.showVatInclusivePrice
+                                              ? ` · ${formatEUR(splitBreakdown.secondWithVat)} con IVA`
+                                              : ''
+                                      }) se abona a los ${secondDays} días.`
+                                    : `La modalidad ${firstPct}/${Math.round(100 - firstPct)} permite realizar un primer abono del ${firstPct} % al formalizar el encargo y el ${Math.round(100 - firstPct)} % restante a los ${secondDays} días.`}
                             </p>
                         </div>
+
+                        <PriceDisclaimer
+                            validFromDisplay={
+                                baseFee?.validFromDisplay ??
+                                (pricing.available ? pricing.validFromDisplay : null)
+                            }
+                            className="text-xs text-slate-400 leading-relaxed"
+                        />
                     </div>
                 </section>
 

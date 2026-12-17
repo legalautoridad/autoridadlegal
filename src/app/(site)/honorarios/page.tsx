@@ -2,50 +2,228 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import { PHONE_E164, DEFAULT_OG_IMAGE } from '@/lib/config';
 import {
-    SERVICES_PRICING,
-    PRICING_ADDONS,
-    PAYMENT_60_40_TIERS,
-    PRICING_SUMMARY,
-    DEFENSE_POINTS_PRICING,
-    STATUTORY_TAX_NOTE,
-} from '@/lib/pricing';
+    CONSULTAR_HONORARIOS_LABEL,
+    formatEUR,
+    formatEURCompact,
+    getPriceDisclaimerText,
+    getPublicPricing,
+    getServicePricing,
+    getSupplementByCode,
+    PENAL_SERVICE_SLUGS,
+    splitPayment,
+    type PublicPricingSnapshot,
+    type PublicServicePricing,
+} from '@/lib/pricing/public';
 import { getHonorariosPageJsonLd } from '@/lib/seo/home-jsonld';
 import { YouTubeFacade } from '@/components/media/YouTubeFacade';
+import { PriceDisclaimer } from '@/components/pricing/PriceDisclaimer';
 import { getVideoForPage } from '@/data/videos';
-import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, CreditCard, FileText, Phone, Award, Scale } from 'lucide-react';
+import {
+    ShieldCheck,
+    CheckCircle2,
+    XCircle,
+    AlertTriangle,
+    CreditCard,
+    FileText,
+    Phone,
+    Award,
+    Scale,
+    CalendarClock,
+} from 'lucide-react';
 
-export const metadata: Metadata = {
-    title: 'Precio, honorarios y financiación | Autoridad Legal',
-    description: 'Precio cerrado: 680 € con procurador en alcoholemia, drogas, velocidad o sin carnet. Profesionales 1.180 €. Financiación hasta 12 meses.',
-    alternates: {
-        canonical: 'https://www.autoridad.legal/honorarios',
+const PENAL_SERVICE_DISPLAY_META: Record<
+    string,
+    { label: string; shortLabel: string; fallbackScope: string }
+> = {
+    alcoholemia: {
+        label: 'Delito de alcoholemia',
+        shortLabel: 'Alcoholemia',
+        fallbackScope: 'Juicio rápido con conformidad. Procurador incluido.',
     },
-    openGraph: {
-        title: 'Precio, honorarios y financiación | Autoridad Legal',
-        description: 'Precio cerrado: 680 € con procurador en alcoholemia, drogas, velocidad o sin carnet. Profesionales 1.180 €. Financiación hasta 12 meses.',
-        url: 'https://www.autoridad.legal/honorarios',
-        type: 'website',
-        images: [
-            {
-                url: DEFAULT_OG_IMAGE,
-                width: 1200,
-                height: 630,
-                alt: 'Autoridad Legal — Precio y honorarios',
-            },
-        ],
+    drogas: {
+        label: 'Drogas al volante',
+        shortLabel: 'Drogas',
+        fallbackScope: 'Juicio rápido con conformidad. Procurador incluido.',
     },
-    twitter: {
-        card: 'summary_large_image',
-        title: 'Precio, honorarios y financiación | Autoridad Legal',
-        description: 'Precio cerrado: 680 € con procurador en alcoholemia, drogas, velocidad o sin carnet. Profesionales 1.180 €. Financiación hasta 12 meses.',
-        images: [DEFAULT_OG_IMAGE],
+    velocidad: {
+        label: 'Exceso de velocidad',
+        shortLabel: 'Velocidad',
+        fallbackScope: 'Juicio rápido con conformidad. Procurador incluido.',
+    },
+    'sin-carnet': {
+        label: 'Conducción sin carnet',
+        shortLabel: 'Sin carnet',
+        fallbackScope: 'Juicio rápido con conformidad. Procurador incluido.',
+    },
+    profesionales: {
+        label: 'Conductores profesionales (C, D, E)',
+        shortLabel: 'Profesionales',
+        fallbackScope:
+            'Procedimiento completo en primera instancia hasta sentencia. Procurador incluido. Protección CAP y tacógrafo.',
     },
 };
 
-export default function HonorariosPage() {
-    const jsonLd = getHonorariosPageJsonLd();
-    const addOnsList = Object.values(PRICING_ADDONS);
+export async function generateMetadata(): Promise<Metadata> {
+    const pricing = await getPublicPricing();
+    const base = pricing.available ? getServicePricing(pricing, 'alcoholemia')?.base : null;
+    const pro = pricing.available ? getServicePricing(pricing, 'profesionales')?.base : null;
+
+    const description =
+        base && pro
+            ? `Precio cerrado: ${formatEURCompact(base.amount)} + IVA con procurador en alcoholemia, drogas, velocidad o sin carnet. Profesionales ${formatEURCompact(pro.amount)} + IVA. Financiación 12 meses.`
+            : 'Honorarios cerrados por escrito con procurador en alcoholemia, drogas, velocidad, sin carnet y conductores profesionales. Financiación hasta 12 meses.';
+
+    return {
+        title: 'Precio, honorarios y financiación | Autoridad Legal',
+        description,
+        alternates: {
+            canonical: 'https://www.autoridad.legal/honorarios',
+        },
+        openGraph: {
+            title: 'Precio, honorarios y financiación | Autoridad Legal',
+            description,
+            url: 'https://www.autoridad.legal/honorarios',
+            type: 'website',
+            images: [
+                {
+                    url: DEFAULT_OG_IMAGE,
+                    width: 1200,
+                    height: 630,
+                    alt: 'Autoridad Legal — Precio y honorarios',
+                },
+            ],
+        },
+        twitter: {
+            card: 'summary_large_image',
+            title: 'Precio, honorarios y financiación | Autoridad Legal',
+            description,
+            images: [DEFAULT_OG_IMAGE],
+        },
+    };
+}
+
+function formatAppliesTo(serviceSlugs: string[], pricing: PublicPricingSnapshot): string {
+    if (serviceSlugs.length === 0) return 'Según supuesto';
+    const penalSlugs = serviceSlugs.filter((s) => s !== 'defensa-puntos-carnet');
+    if (penalSlugs.length >= 5) return 'Todos los servicios penales';
+    return penalSlugs
+        .map(
+            (slug) =>
+                PENAL_SERVICE_DISPLAY_META[slug]?.shortLabel ??
+                pricing.services[slug]?.title ??
+                slug
+        )
+        .join(', ');
+}
+
+function renderSplitTiers(pricing: PublicPricingSnapshot) {
+    const splitOption = pricing.paymentOptions.find((o) => o.kind === 'split');
+    const firstPct = splitOption?.firstPaymentPct ?? 60;
+    const secondDays = splitOption?.secondPaymentDays ?? 30;
+    const pctSecond = Math.round(100 - firstPct);
+
+    const stdSvc = pricing.available ? getServicePricing(pricing, 'alcoholemia') : null;
+    const proSvc = pricing.available ? getServicePricing(pricing, 'profesionales') : null;
+
+    const tiers = [
+        stdSvc?.base
+            ? {
+                  id: 'base',
+                  label: `Tarifa Base (${formatEURCompact(stdSvc.base.amount)} + IVA)`,
+                  breakdown: splitPayment(
+                      stdSvc.base.amount,
+                      { firstPaymentPct: firstPct },
+                      stdSvc.base.vatRate,
+                      pricing.showVatInclusivePrice
+                  ),
+              }
+            : null,
+        proSvc?.base
+            ? {
+                  id: 'profesionales',
+                  label: `Conductores Profesionales (${formatEURCompact(proSvc.base.amount)} + IVA)`,
+                  breakdown: splitPayment(
+                      proSvc.base.amount,
+                      { firstPaymentPct: firstPct },
+                      proSvc.base.vatRate,
+                      pricing.showVatInclusivePrice
+                  ),
+              }
+            : null,
+    ].filter((t): t is NonNullable<typeof t> => t !== null);
+
+    if (tiers.length === 0) {
+        return (
+            <p className="text-xs text-slate-300 bg-slate-950/60 p-2.5 rounded-lg border border-white/5">
+                {firstPct} % al aceptar la hoja de encargo y {pctSecond} % a los {secondDays} días.{' '}
+                {CONSULTAR_HONORARIOS_LABEL}.
+            </p>
+        );
+    }
+
+    return tiers.map((tier) => (
+        <div
+            key={tier.id}
+            className="bg-slate-950/60 p-2.5 rounded-lg border border-white/5 space-y-1"
+        >
+            <strong className="text-white block">{tier.label}:</strong>
+            <p>
+                Sin IVA: <span className="text-prestige-gold font-bold">{formatEUR(tier.breakdown.firstWithoutVat)}</span> ({firstPct}%) · A {secondDays} días{' '}
+                <span className="text-white font-bold">{formatEUR(tier.breakdown.secondWithoutVat)}</span> ({pctSecond}%)
+            </p>
+            {pricing.showVatInclusivePrice && (
+                <p className="text-[11px] text-slate-400">
+                    Con IVA: {formatEUR(tier.breakdown.firstWithVat)} a la firma ·{' '}
+                    {formatEUR(tier.breakdown.secondWithVat)} a {secondDays} días (Total con IVA:{' '}
+                    {formatEUR(tier.breakdown.totalWithVat)})
+                </p>
+            )}
+        </div>
+    ));
+}
+
+export default async function HonorariosPage() {
+    const pricing = await getPublicPricing();
+    const jsonLd = getHonorariosPageJsonLd(pricing);
     const honorariosVideo = getVideoForPage('/honorarios');
+
+    const penalServices: Array<{
+        slug: string;
+        meta: (typeof PENAL_SERVICE_DISPLAY_META)[string];
+        data: PublicServicePricing | null;
+    }> = PENAL_SERVICE_SLUGS.map((slug) => ({
+        slug,
+        meta: PENAL_SERVICE_DISPLAY_META[slug],
+        data: pricing.available ? getServicePricing(pricing, slug) : null,
+    }));
+
+    const puntosService = pricing.available
+        ? getServicePricing(pricing, 'defensa-puntos-carnet')
+        : null;
+
+    const detenidoSup = pricing.available
+        ? getSupplementByCode(pricing, 'asistencia_detenido')
+        : null;
+    const noConformidadSup = pricing.available
+        ? getSupplementByCode(pricing, 'no_conformidad')
+        : null;
+
+    const detainedSupplementLabel =
+        detenidoSup?.pricingMode === 'fixed' && detenidoSup.amount !== null
+            ? `+${formatEURCompact(detenidoSup.amount)} + IVA`
+            : CONSULTAR_HONORARIOS_LABEL;
+    const noConformidadSupplementLabel =
+        noConformidadSup?.pricingMode === 'fixed' && noConformidadSup.amount !== null
+            ? `+${formatEURCompact(noConformidadSup.amount)} + IVA`
+            : CONSULTAR_HONORARIOS_LABEL;
+
+    const disclaimerText = getPriceDisclaimerText(
+        pricing.available ? pricing.validFromDisplay : null
+    );
+
+    const paymentFull = pricing.paymentOptions.find((o) => o.kind === 'full');
+    const paymentFinancing = pricing.paymentOptions.find((o) => o.kind === 'financing');
+    const paymentSplit = pricing.paymentOptions.find((o) => o.kind === 'split');
 
     return (
         <>
@@ -60,7 +238,9 @@ export default function HonorariosPage() {
                     <div className="max-w-6xl mx-auto px-6 lg:px-8 relative z-10">
                         {/* Breadcrumbs */}
                         <nav className="mb-6 flex items-center gap-2 text-xs font-medium text-slate-400">
-                            <Link href="/" className="hover:text-prestige-gold transition-colors">Inicio</Link>
+                            <Link href="/" className="hover:text-prestige-gold transition-colors">
+                                Inicio
+                            </Link>
                             <span>/</span>
                             <span className="text-prestige-gold">Honorarios</span>
                         </nav>
@@ -75,7 +255,9 @@ export default function HonorariosPage() {
                         </h1>
 
                         <p className="text-lg md:text-xl text-slate-300 max-w-3xl leading-relaxed font-medium">
-                            Autoridad Legal es una plataforma tecnológica de gestión de servicios jurídicos de alta especialización y defensa penal de tráfico en la provincia de Barcelona. La dirección jurídica es ejercida por el abogado penalista <strong className="text-white font-bold">Santiago Giménez Olavarriaga</strong> (colegiado ICAB nº 31.389).
+                            Autoridad Legal es una plataforma tecnológica de gestión de servicios jurídicos de alta especialización y defensa penal de tráfico en la provincia de Barcelona. La dirección jurídica es ejercida por el abogado penalista{' '}
+                            <strong className="text-white font-bold">Santiago Giménez Olavarriaga</strong>{' '}
+                            (colegiado ICAB nº 31.389).
                         </p>
 
                         {/* AVISO DE ALCANCE (DESTACADO ARRIBA) */}
@@ -95,12 +277,9 @@ export default function HonorariosPage() {
                     </div>
                 </header>
 
-                {honorariosVideo && (
-                    <YouTubeFacade video={honorariosVideo} />
-                )}
+                {honorariosVideo && <YouTubeFacade video={honorariosVideo} />}
 
                 <div className="max-w-6xl mx-auto px-6 lg:px-8 py-16 space-y-20">
-
                     {/* 1. TABLA DE PRECIOS BASE POR SERVICIO */}
                     <section className="space-y-8">
                         <div className="border-l-4 border-prestige-gold pl-4 space-y-2">
@@ -117,17 +296,19 @@ export default function HonorariosPage() {
                                 <thead>
                                     <tr className="bg-slate-900 border-b border-white/10 text-xs font-bold text-slate-300 uppercase tracking-wider">
                                         <th className="py-4 px-6">Servicio</th>
-                                        <th className="py-4 px-6">Precio Base (IVA e Inclusiones)</th>
-                                        <th className="py-4 px-6">Supuesto Incluido</th>
+                                        <th className="py-4 px-6">Honorarios base (sin IVA)</th>
+                                        <th className="py-4 px-6">Supuesto incluido</th>
                                         <th className="py-4 px-6 text-right">Detalle</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-white/5 text-sm text-slate-200">
-                                    {SERVICES_PRICING.map(svc => {
-                                        const isPro = svc.slug === 'profesionales';
+                                    {penalServices.map(({ slug, meta, data }) => {
+                                        const isPro = slug === 'profesionales';
+                                        const base = data?.base ?? null;
+                                        const scheduled = data?.scheduledBase ?? null;
                                         return (
                                             <tr
-                                                key={svc.slug}
+                                                key={slug}
                                                 className={
                                                     isPro
                                                         ? 'bg-prestige-gold/5 hover:bg-prestige-gold/10 transition-colors border-l-4 border-l-prestige-gold'
@@ -137,22 +318,54 @@ export default function HonorariosPage() {
                                                 <td className="py-5 px-6 font-bold text-white flex items-center gap-3">
                                                     <span
                                                         className={`w-2.5 h-2.5 rounded-full ${
-                                                            isPro ? 'bg-prestige-gold animate-pulse' : 'bg-emerald-400'
+                                                            isPro
+                                                                ? 'bg-prestige-gold animate-pulse'
+                                                                : 'bg-emerald-400'
                                                         }`}
                                                     ></span>
-                                                    {svc.name}
+                                                    {meta.label}
                                                 </td>
-                                                <td
-                                                    className={`py-5 px-6 font-extrabold text-prestige-gold ${
-                                                        isPro ? 'text-xl font-black' : 'text-lg'
-                                                    }`}
-                                                >
-                                                    {svc.displayPrice}
+                                                <td className="py-5 px-6">
+                                                    {base ? (
+                                                        <div className="space-y-1">
+                                                            <div
+                                                                className={`font-extrabold text-prestige-gold ${
+                                                                    isPro ? 'text-xl font-black' : 'text-lg'
+                                                                }`}
+                                                            >
+                                                                {formatEURCompact(base.amount)}{' '}
+                                                                <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                                                                    + IVA
+                                                                </span>
+                                                            </div>
+                                                            {pricing.showVatInclusivePrice && (
+                                                                <div className="text-xs text-slate-300">
+                                                                    Total con IVA:{' '}
+                                                                    <span className="font-semibold text-white">
+                                                                        {formatEUR(base.amountWithVat)}
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                            {scheduled && (
+                                                                <div className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md">
+                                                                    <CalendarClock className="w-3 h-3" />
+                                                                    Tarifa programada desde {scheduled.validFromDisplay}:{' '}
+                                                                    {formatEURCompact(scheduled.amount)} + IVA
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="font-semibold text-slate-300">
+                                                            {CONSULTAR_HONORARIOS_LABEL}
+                                                        </span>
+                                                    )}
                                                 </td>
-                                                <td className="py-5 px-6 text-slate-300">{svc.scopeSummary}</td>
+                                                <td className="py-5 px-6 text-slate-300">
+                                                    {base?.includes || meta.fallbackScope}
+                                                </td>
                                                 <td className="py-5 px-6 text-right">
                                                     <Link
-                                                        href={`/${svc.slug}`}
+                                                        href={`/${slug}`}
                                                         className="text-prestige-gold hover:underline font-semibold text-xs"
                                                     >
                                                         Ver servicio →
@@ -165,18 +378,22 @@ export default function HonorariosPage() {
                             </table>
                         </div>
 
-                        {/* Nota informativa literal sobre honorarios profesionales y régimen fiscal */}
                         <div className="bg-slate-900/90 border-l-4 border-prestige-gold p-5 rounded-r-xl shadow-lg">
-                            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                                {STATUTORY_TAX_NOTE}
-                            </p>
+                            <PriceDisclaimer
+                                validFromDisplay={
+                                    pricing.available ? pricing.validFromDisplay : null
+                                }
+                                className="text-xs sm:text-sm text-slate-300 leading-relaxed"
+                            />
                         </div>
                     </section>
 
                     {/* SERVICIO ADMINISTRATIVO: DEFENSA DE PUNTOS Y MULTAS */}
                     <section className="space-y-6">
                         <div className="border-l-4 border-prestige-gold pl-4 space-y-2">
-                            <span className="text-prestige-gold text-xs font-bold uppercase tracking-widest">Ámbito Nacional Telemático</span>
+                            <span className="text-prestige-gold text-xs font-bold uppercase tracking-widest">
+                                Ámbito Nacional Telemático
+                            </span>
                             <h2 className="text-3xl font-extrabold text-white tracking-tight">
                                 Recurso de multas de tráfico y protección de puntos del carnet
                             </h2>
@@ -187,25 +404,57 @@ export default function HonorariosPage() {
 
                         <div className="overflow-x-auto rounded-2xl border border-white/10 bg-slate-900/60 shadow-xl">
                             <table className="w-full text-left text-sm">
-                                <caption className="sr-only">Honorarios técnicos del servicio de defensa de multas y puntos</caption>
+                                <caption className="sr-only">
+                                    Honorarios técnicos del servicio de defensa de multas y puntos
+                                </caption>
                                 <thead className="bg-slate-900 text-xs uppercase tracking-wider text-slate-400 border-b border-white/10">
                                     <tr>
-                                        <th scope="col" className="py-4 px-6 font-semibold">Concepto de Honorarios</th>
-                                        <th scope="col" className="py-4 px-6 font-semibold">Cuantía</th>
-                                        <th scope="col" className="py-4 px-6 font-semibold">Alcance Técnico Incluido</th>
-                                        <th scope="col" className="py-4 px-6 font-semibold text-right">Información</th>
+                                        <th scope="col" className="py-4 px-6 font-semibold">
+                                            Concepto de Honorarios
+                                        </th>
+                                        <th scope="col" className="py-4 px-6 font-semibold">
+                                            Cuantía (sin IVA)
+                                        </th>
+                                        <th scope="col" className="py-4 px-6 font-semibold">
+                                            Alcance Técnico Incluido
+                                        </th>
+                                        <th scope="col" className="py-4 px-6 font-semibold text-right">
+                                            Información
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-white/5 font-medium">
                                     <tr className="hover:bg-white/5 transition-colors">
                                         <th scope="row" className="py-5 px-6 font-bold text-white">
-                                            {DEFENSE_POINTS_PRICING.baseConcept}
+                                            {puntosService?.base?.name ??
+                                                'Provisión Base de Defensa Técnica'}
                                         </th>
-                                        <td className="py-5 px-6 text-xl font-black text-prestige-gold whitespace-nowrap">
-                                            {DEFENSE_POINTS_PRICING.basePriceDisplay}
+                                        <td className="py-5 px-6 whitespace-nowrap">
+                                            {puntosService?.base ? (
+                                                <div>
+                                                    <div className="text-xl font-black text-prestige-gold">
+                                                        {formatEURCompact(puntosService.base.amount)}{' '}
+                                                        <span className="text-xs font-semibold uppercase text-slate-300">
+                                                            + IVA
+                                                        </span>
+                                                    </div>
+                                                    {pricing.showVatInclusivePrice && (
+                                                        <div className="text-xs text-slate-300">
+                                                            Total con IVA:{' '}
+                                                            {formatEUR(puntosService.base.amountWithVat)}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="text-slate-300 font-semibold">
+                                                    {CONSULTAR_HONORARIOS_LABEL}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="py-5 px-6 text-slate-300">
-                                            {DEFENSE_POINTS_PRICING.baseDescription}
+                                            {puntosService?.base?.includes ||
+                                                puntosService?.base?.description ||
+                                                'Análisis jurídico, interposición de alegaciones, recurso de reposición y recurso de alzada en vía administrativa.'}
                                         </td>
                                         <td className="py-5 px-6 text-right whitespace-nowrap">
                                             <Link
@@ -216,34 +465,56 @@ export default function HonorariosPage() {
                                             </Link>
                                         </td>
                                     </tr>
-                                    <tr className="hover:bg-white/5 transition-colors">
-                                        <th scope="row" className="py-5 px-6 font-bold text-white">
-                                            {DEFENSE_POINTS_PRICING.successBonusConcept}
-                                        </th>
-                                        <td className="py-5 px-6 text-xl font-black text-emerald-400 whitespace-nowrap">
-                                            {DEFENSE_POINTS_PRICING.successBonusDisplay}
-                                        </td>
-                                        <td className="py-5 px-6 text-slate-300">
-                                            {DEFENSE_POINTS_PRICING.successBonusDescription}
-                                        </td>
-                                        <td className="py-5 px-6 text-right whitespace-nowrap">
-                                            <Link
-                                                href="/defensa-puntos-carnet"
-                                                className="text-prestige-gold hover:underline font-semibold text-xs"
-                                            >
-                                                Ver servicio →
-                                            </Link>
-                                        </td>
-                                    </tr>
+                                    {puntosService?.successFee && (
+                                        <tr className="hover:bg-white/5 transition-colors">
+                                            <th scope="row" className="py-5 px-6 font-bold text-white">
+                                                {puntosService.successFee.name}
+                                            </th>
+                                            <td className="py-5 px-6 whitespace-nowrap">
+                                                <div>
+                                                    <div className="text-xl font-black text-emerald-400">
+                                                        {formatEURCompact(puntosService.successFee.amount)}{' '}
+                                                        <span className="text-xs font-semibold uppercase text-slate-300">
+                                                            + IVA
+                                                        </span>
+                                                    </div>
+                                                    {pricing.showVatInclusivePrice && (
+                                                        <div className="text-xs text-slate-300">
+                                                            Total con IVA:{' '}
+                                                            {formatEUR(
+                                                                puntosService.successFee.amountWithVat
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td className="py-5 px-6 text-slate-300">
+                                                {puntosService.successFee.conditions ||
+                                                    puntosService.successFee.description ||
+                                                    'Devengado únicamente en caso de resultado favorable con conservación de puntos.'}
+                                            </td>
+                                            <td className="py-5 px-6 text-right whitespace-nowrap">
+                                                <Link
+                                                    href="/defensa-puntos-carnet"
+                                                    className="text-prestige-gold hover:underline font-semibold text-xs"
+                                                >
+                                                    Ver servicio →
+                                                </Link>
+                                            </td>
+                                        </tr>
+                                    )}
                                 </tbody>
                             </table>
                         </div>
 
-                        {/* Nota informativa literal sobre honorarios y régimen fiscal */}
                         <div className="bg-slate-900/90 border-l-4 border-prestige-gold p-5 rounded-r-xl shadow-lg">
-                            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                                {DEFENSE_POINTS_PRICING.taxNote}
-                            </p>
+                            <PriceDisclaimer
+                                validFromDisplay={
+                                    puntosService?.base?.validFromDisplay ??
+                                    (pricing.available ? pricing.validFromDisplay : null)
+                                }
+                                className="text-xs sm:text-sm text-slate-300 leading-relaxed"
+                            />
                         </div>
                     </section>
 
@@ -260,31 +531,45 @@ export default function HonorariosPage() {
                             <ul className="space-y-3 text-sm text-slate-300">
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0"></span>
-                                    <span>Análisis inicial del supuesto y fiscalización del atestado policial.</span>
+                                    <span>
+                                        Análisis inicial del supuesto y fiscalización del atestado policial.
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0"></span>
-                                    <span>Preparación de la estrategia del procedimiento contratado.</span>
+                                    <span>
+                                        Preparación de la estrategia del procedimiento contratado.
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0"></span>
-                                    <span>Asistencia letrada presencial al juicio rápido o procedimiento penal en Juzgado de Guardia o de Primera Instancia.</span>
+                                    <span>
+                                        Asistencia letrada presencial al juicio rápido o procedimiento penal en Juzgado de Guardia o de Primera Instancia.
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0"></span>
-                                    <span>Coordinación procesal de las actuaciones incluidas en la hoja de encargo.</span>
+                                    <span>
+                                        Coordinación procesal de las actuaciones incluidas en la hoja de encargo.
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0"></span>
-                                    <span>Representación del procurador de los tribunales cuando corresponda al servicio contratado.</span>
+                                    <span>
+                                        Representación del procurador de los tribunales cuando corresponda al servicio contratado.
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0"></span>
-                                    <span>Información puntual e ininterrumpida al cliente sobre el desarrollo de la actuación.</span>
+                                    <span>
+                                        Información puntual e ininterrumpida al cliente sobre el desarrollo de la actuación.
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0"></span>
-                                    <span>Entrega de la resolución formal y documentación judicial que corresponda.</span>
+                                    <span>
+                                        Entrega de la resolución formal y documentación judicial que corresponda.
+                                    </span>
                                 </li>
                             </ul>
                         </div>
@@ -300,19 +585,27 @@ export default function HonorariosPage() {
                             <ul className="space-y-2.5 text-sm text-slate-300">
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0"></span>
-                                    <span>Asistencia al detenido en comisaría salvo contratación expresa de suplemento ({PRICING_ADDONS.asistenciaDetenido.displayPrice}).</span>
+                                    <span>
+                                        Asistencia al detenido en comisaría salvo contratación expresa de suplemento ({detainedSupplementLabel}).
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0"></span>
-                                    <span>Juicios rápidos sin conformidad para los 4 servicios base salvo contratación de suplemento ({PRICING_ADDONS.noConformidad.displayPrice}).</span>
+                                    <span>
+                                        Juicios rápidos sin conformidad para los servicios base salvo contratación de suplemento ({noConformidadSupplementLabel}).
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0"></span>
-                                    <span>Recursos de apelación ante la Audiencia Provincial, queja o nulidad de actuaciones (excluido expresamente en todos los servicios, incluido conductores profesionales).</span>
+                                    <span>
+                                        Recursos de apelación ante la Audiencia Provincial, queja o nulidad de actuaciones (excluido expresamente en todos los servicios, incluido conductores profesionales).
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0"></span>
-                                    <span>Procedimientos penales posteriores o independientes de la primera instancia.</span>
+                                    <span>
+                                        Procedimientos penales posteriores o independientes de la primera instancia.
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0"></span>
@@ -324,15 +617,21 @@ export default function HonorariosPage() {
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0"></span>
-                                    <span>Pluralidad de perjudicados o acusados que exija actuaciones procesales adicionales.</span>
+                                    <span>
+                                        Pluralidad de perjudicados o acusados que exija actuaciones procesales adicionales.
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0"></span>
-                                    <span>Informes periciales de terceros (metrológicos, médicos, reconstrucción de accidentes).</span>
+                                    <span>
+                                        Informes periciales de terceros (metrológicos, médicos, reconstrucción de accidentes).
+                                    </span>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0"></span>
-                                    <span>Actuaciones no previstas explícitamente en la hoja de encargo o desplazamientos extraordinarios.</span>
+                                    <span>
+                                        Actuaciones no previstas explícitamente en la hoja de encargo o desplazamientos extraordinarios.
+                                    </span>
                                 </li>
                             </ul>
                         </div>
@@ -354,41 +653,67 @@ export default function HonorariosPage() {
                                 <thead>
                                     <tr className="bg-slate-900 border-b border-white/10 text-xs font-bold text-slate-300 uppercase tracking-wider">
                                         <th className="py-4 px-6">Suplemento</th>
-                                        <th className="py-4 px-6">Importe</th>
+                                        <th className="py-4 px-6">Importe (sin IVA)</th>
                                         <th className="py-4 px-6">Aplica a</th>
                                         <th className="py-4 px-6">Descripción y Causa Procesal</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-white/5 text-sm text-slate-200">
-                                    {addOnsList.map(addOn => (
-                                        <tr key={addOn.id} className="hover:bg-white/5 transition-colors">
-                                            <td className="py-5 px-6 font-bold text-white">{addOn.name}</td>
-                                            <td className="py-5 px-6 font-extrabold text-amber-400 text-base">
-                                                {addOn.displayPrice}
-                                            </td>
-                                            <td className="py-5 px-6 text-slate-300 font-medium">
-                                                {addOn.appliesToLabel}
-                                            </td>
-                                            <td className="py-5 px-6 text-slate-300 text-xs leading-relaxed">
-                                                {addOn.description}
+                                    {pricing.available && pricing.supplements.length > 0 ? (
+                                        pricing.supplements.map((sup) => (
+                                            <tr
+                                                key={sup.id}
+                                                className={
+                                                    sup.pricingMode === 'quote'
+                                                        ? 'hover:bg-white/5 transition-colors bg-white/5'
+                                                        : 'hover:bg-white/5 transition-colors'
+                                                }
+                                            >
+                                                <td className="py-5 px-6 font-bold text-white">
+                                                    {sup.name}
+                                                </td>
+                                                <td className="py-5 px-6">
+                                                    {sup.pricingMode === 'fixed' &&
+                                                    sup.amount !== null ? (
+                                                        <div>
+                                                            <div className="font-extrabold text-amber-400 text-base">
+                                                                +{formatEURCompact(sup.amount)}{' '}
+                                                                <span className="text-xs font-semibold uppercase text-slate-300">
+                                                                    + IVA
+                                                                </span>
+                                                            </div>
+                                                            {pricing.showVatInclusivePrice &&
+                                                                sup.amountWithVat !== null && (
+                                                                    <div className="text-xs text-slate-300">
+                                                                        Total con IVA: +
+                                                                        {formatEUR(sup.amountWithVat)}
+                                                                    </div>
+                                                                )}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="font-bold text-slate-300 text-sm">
+                                                            Presupuesto específico por escrito
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="py-5 px-6 text-slate-300 font-medium text-xs">
+                                                    {formatAppliesTo(sup.serviceSlugs, pricing)}
+                                                </td>
+                                                <td className="py-5 px-6 text-slate-300 text-xs leading-relaxed">
+                                                    {sup.description || 'Según alcance de la hoja de encargo.'}
+                                                </td>
+                                            </tr>
+                                        ))
+                                    ) : (
+                                        <tr>
+                                            <td
+                                                colSpan={4}
+                                                className="py-6 px-6 text-center text-slate-300"
+                                            >
+                                                {CONSULTAR_HONORARIOS_LABEL}
                                             </td>
                                         </tr>
-                                    ))}
-
-                                    <tr className="hover:bg-white/5 transition-colors bg-white/5">
-                                        <td className="py-5 px-6 font-bold text-white">
-                                            Accidentes, daños, lesiones o reclamaciones
-                                        </td>
-                                        <td className="py-5 px-6 font-bold text-slate-300 text-sm">
-                                            Presupuesto específico por escrito
-                                        </td>
-                                        <td className="py-5 px-6 text-slate-400 text-xs">
-                                            Según supuesto
-                                        </td>
-                                        <td className="py-5 px-6 text-slate-300 text-xs leading-relaxed">
-                                            Siniestros con atestados complejos, daños materiales a terceros o responsabilidad civil por lesiones.
-                                        </td>
-                                    </tr>
+                                    )}
                                 </tbody>
                             </table>
                         </div>
@@ -411,9 +736,12 @@ export default function HonorariosPage() {
                                 <div className="p-3 rounded-xl bg-prestige-gold/10 text-prestige-gold w-fit">
                                     <CreditCard className="w-6 h-6" />
                                 </div>
-                                <h3 className="text-xl font-bold text-white">Pago Íntegro Directo</h3>
+                                <h3 className="text-xl font-bold text-white">
+                                    {paymentFull?.name ?? 'Pago Íntegro Directo'}
+                                </h3>
                                 <p className="text-sm text-slate-300 leading-relaxed">
-                                    Abono completo al formalizar la hoja de encargo mediante tarjeta de crédito/débito o transferencia bancaria en la plataforma de pago en custodia.
+                                    {paymentFull?.description ||
+                                        'Abono completo al formalizar la hoja de encargo mediante tarjeta de crédito/débito o transferencia bancaria en la plataforma de pago en custodia.'}
                                 </p>
                             </div>
 
@@ -422,9 +750,15 @@ export default function HonorariosPage() {
                                 <div className="p-3 rounded-xl bg-prestige-gold/10 text-prestige-gold w-fit">
                                     <ShieldCheck className="w-6 h-6" />
                                 </div>
-                                <h3 className="text-xl font-bold text-white">Financiación hasta 12 meses</h3>
+                                <h3 className="text-xl font-bold text-white">
+                                    {paymentFinancing?.name ?? 'Financiación hasta 12 meses'}
+                                </h3>
                                 <p className="text-sm text-slate-300 leading-relaxed">
-                                    Financiación bancaria externa en cuotas mensuales (Klarna/Stripe), sujeta a aprobación de la entidad financiera colaboradora.
+                                    {paymentFinancing?.description ||
+                                        'Financiación bancaria externa en cuotas mensuales (Klarna/Stripe), sujeta a aprobación de la entidad financiera colaboradora.'}
+                                    {paymentFinancing?.provider
+                                        ? ` (${paymentFinancing.provider}).`
+                                        : ''}
                                 </p>
                             </div>
 
@@ -433,24 +767,20 @@ export default function HonorariosPage() {
                                 <div className="p-3 rounded-xl bg-prestige-gold/20 text-prestige-gold w-fit">
                                     <Scale className="w-6 h-6" />
                                 </div>
-                                <h3 className="text-xl font-bold text-white">Modalidad Híbrida 60/40</h3>
+                                <h3 className="text-xl font-bold text-white">
+                                    {paymentSplit?.name ?? 'Modalidad Híbrida 60/40'}
+                                </h3>
                                 <div className="space-y-2 text-xs text-slate-300">
-                                    {PAYMENT_60_40_TIERS.map(tier => (
-                                        <p
-                                            key={tier.id}
-                                            className="bg-slate-950/60 p-2.5 rounded-lg border border-white/5"
-                                        >
-                                            <strong className="text-white block">{tier.label}:</strong>
-                                            Primer pago <span className="text-prestige-gold font-bold">{tier.pago60Display}</span> · Pendiente a 30 días <span className="text-white font-bold">{tier.pago40Display}</span>
-                                        </p>
-                                    ))}
+                                    {renderSplitTiers(pricing)}
                                 </div>
                             </div>
                         </div>
 
                         {/* Texto Neutro de Impago */}
                         <div className="bg-slate-900/90 border border-amber-500/20 p-5 rounded-xl text-slate-300 text-xs leading-relaxed">
-                            <strong className="text-amber-400 font-bold block mb-1">Condición de Impago en Modalidad Fraccionada:</strong>
+                            <strong className="text-amber-400 font-bold block mb-1">
+                                Condición de Impago en Modalidad Fraccionada:
+                            </strong>
                             En caso de devolución o falta de pago del importe pendiente, la hoja de encargo puede prever una cantidad en concepto de gestión de impago y recobro, que se comunica al cliente antes de la firma.
                         </div>
                     </section>
@@ -487,12 +817,12 @@ export default function HonorariosPage() {
                         </div>
                     </section>
 
-                    {/* 6. VIGENCIA Y NATURALEZA INFORMATIVA */}
-                    <section className="bg-slate-900/50 p-6 rounded-2xl border border-white/5 text-slate-400 text-xs leading-relaxed space-y-2">
-                        <h3 className="font-bold text-slate-300 uppercase tracking-wider">Vigencia y naturaleza de la información</h3>
-                        <p>
-                            Tarifas vigentes a partir del 10 de agosto de 2026, sujetas a actualización; la versión aplicable será la vigente en la fecha de la hoja de encargo. Esta información tiene carácter informativo y no constituye una oferta contractual vinculante.
-                        </p>
+                    {/* 6. VIGENCIA Y NOTA FISCAL FINAL */}
+                    <section className="bg-slate-900/50 p-6 rounded-2xl border border-white/5 text-slate-300 text-xs leading-relaxed space-y-2">
+                        <h3 className="font-bold text-slate-200 uppercase tracking-wider">
+                            Vigencia y régimen fiscal
+                        </h3>
+                        <p>{disclaimerText}</p>
                     </section>
 
                     {/* 7. CTA DIRECTO DE ATENCIÓN DE GUARDIA */}
@@ -513,7 +843,6 @@ export default function HonorariosPage() {
                             </a>
                         </div>
                     </section>
-
                 </div>
             </main>
         </>

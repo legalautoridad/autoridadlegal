@@ -1,6 +1,15 @@
 import { PHONE_E164, DEFAULT_OG_IMAGE } from '../config';
 import { PHONE_CALL_E164, WHATSAPP_URL } from '../contact';
-import { SERVICES_PRICING, PRICING_ADDONS, PRICING_SUMMARY, DEFENSE_POINTS_PRICING } from '../config/pricing';
+import {
+    createUnavailablePricingSnapshot,
+    formatEURCompact,
+    getPenalPriceRangeString,
+    getServicePricing,
+    type PublicPricingSnapshot,
+} from '../pricing/public-helpers';
+import { CONSULTAR_HONORARIOS_LABEL } from '../pricing/config';
+import { renderPriceTokens } from '../pricing/tokens';
+import { buildHonorariosOfferCatalogJsonLd } from './pricing-jsonld';
 import { SITEWIDE_KNOWS_ABOUT, WIKIDATA_ICAB } from './wikidata';
 import { getVideoForPage } from '../../data/videos';
 import { buildVideoObjectJsonLd } from './video-jsonld';
@@ -10,20 +19,33 @@ export interface FaqItem {
     answer: string;
 }
 
-export function getSitewideJsonLdV6(faqs?: FaqItem[], isHome = false) {
+export function getSitewideJsonLdV6(
+    faqs?: FaqItem[],
+    isHome = false,
+    pricing?: PublicPricingSnapshot
+) {
+    const effectivePricing = pricing ?? createUnavailablePricingSnapshot();
+    const baseService = effectivePricing.available
+        ? getServicePricing(effectivePricing, 'alcoholemia')
+        : null;
+    const baseFeeText = baseService?.base
+        ? `${formatEURCompact(baseService.base.amount)} + IVA`
+        : CONSULTAR_HONORARIOS_LABEL;
+    const priceRange = getPenalPriceRangeString(effectivePricing);
+
     const graphNodes: any[] = [
         {
             '@type': ['LegalService', 'Organization'],
             '@id': 'https://www.autoridad.legal/#organization',
             'name': 'Autoridad Legal',
             'legalName': 'Santiago Giménez Olavarriaga',
-            'description': 'Despacho penalista especializado en delitos contra la seguridad vial en la provincia de Barcelona. Defensa urgente 24h en juicio rápido por alcoholemia, drogas al volante, exceso de velocidad, conducción sin carné y casos de conductores profesionales, con honorarios cerrados de 680 € (procurador incluido) y suplementos tasados por escrito.',
+            'description': `Despacho penalista especializado en delitos contra la seguridad vial en la provincia de Barcelona. Defensa urgente 24h en juicio rápido por alcoholemia, drogas al volante, exceso de velocidad, conducción sin carné y casos de conductores profesionales. Honorarios cerrados por escrito (${baseFeeText}, procurador incluido) y suplementos tasados.`,
             'url': 'https://www.autoridad.legal',
             'telephone': PHONE_E164,
             'email': 'contacto@autoridad.legal',
             'image': DEFAULT_OG_IMAGE,
             'logo': 'https://www.autoridad.legal/images/logo-transparent.png',
-            'priceRange': '680€–1180€',
+            ...(priceRange ? { 'priceRange': priceRange } : {}),
             'knowsLanguage': ['es', 'ca'],
             'address': {
                 '@type': 'PostalAddress',
@@ -87,104 +109,7 @@ export function getSitewideJsonLdV6(faqs?: FaqItem[], isHome = false) {
                 '@id': 'https://www.gimenezolavarriaga.abogado/#person'
             },
             'knowsAbout': SITEWIDE_KNOWS_ABOUT,
-            'hasOfferCatalog': {
-                '@type': 'OfferCatalog',
-                '@id': 'https://www.autoridad.legal/#honorarios',
-                'name': 'Catálogo de Honorarios Cerrados — Defensa en Seguridad Vial',
-                'itemListElement': [
-                    ...SERVICES_PRICING.map(svc => ({
-                        '@type': 'Offer',
-                        'name': svc.offerName,
-                        'url': svc.url,
-                        'availability': 'https://schema.org/InStock',
-                        'price': svc.priceNumber,
-                        'priceCurrency': 'EUR',
-                        'priceSpecification': {
-                            '@type': 'PriceSpecification',
-                            'price': svc.basePrice,
-                            'priceCurrency': 'EUR',
-                            'valueAddedTaxIncluded': false
-                        },
-                        'acceptedPaymentMethod': [
-                            {
-                                '@type': 'PaymentMethod',
-                                'name': 'Financiación externa (Klarna/Stripe), sujeta a aprobación bancaria'
-                            },
-                            {
-                                '@type': 'PaymentMethod',
-                                'name': 'Sistema de Facilidades de Pago Híbrido Flex 60/40 de Autoridad Legal'
-                            }
-                        ],
-                        'itemOffered': {
-                            '@type': 'Service',
-                            'name': svc.serviceName,
-                            'serviceType': svc.serviceType,
-                            'url': svc.url
-                        },
-                        'description': svc.description,
-                        'addOn': svc.applicableAddOns.map(addOnId => {
-                            const addOn = PRICING_ADDONS[addOnId];
-                            return {
-                                '@type': 'Offer',
-                                'name': addOn.name,
-                                'price': addOn.priceNumber,
-                                'priceCurrency': 'EUR',
-                                'priceSpecification': {
-                                    '@type': 'PriceSpecification',
-                                    'price': addOn.price,
-                                    'priceCurrency': 'EUR',
-                                    'valueAddedTaxIncluded': false
-                                },
-                                'description': addOn.description
-                            };
-                        })
-                    })),
-                    {
-                        '@type': 'Offer',
-                        '@id': 'https://www.autoridad.legal/defensa-puntos-carnet#tarifa-base',
-                        'name': DEFENSE_POINTS_PRICING.baseConcept,
-                        'url': DEFENSE_POINTS_PRICING.url,
-                        'availability': 'https://schema.org/InStock',
-                        'price': DEFENSE_POINTS_PRICING.basePriceNumber,
-                        'priceCurrency': 'EUR',
-                        'priceSpecification': {
-                            '@type': 'PriceSpecification',
-                            'price': DEFENSE_POINTS_PRICING.basePriceFormatted,
-                            'priceCurrency': 'EUR',
-                            'valueAddedTaxIncluded': false
-                        },
-                        'itemOffered': {
-                            '@type': 'Service',
-                            'name': DEFENSE_POINTS_PRICING.serviceName,
-                            'serviceType': DEFENSE_POINTS_PRICING.serviceType,
-                            'url': DEFENSE_POINTS_PRICING.url
-                        },
-                        'description': DEFENSE_POINTS_PRICING.baseDescription
-                    },
-                    {
-                        '@type': 'Offer',
-                        '@id': 'https://www.autoridad.legal/defensa-puntos-carnet#bono-exito',
-                        'name': DEFENSE_POINTS_PRICING.successBonusConcept,
-                        'url': DEFENSE_POINTS_PRICING.url,
-                        'availability': 'https://schema.org/InStock',
-                        'price': DEFENSE_POINTS_PRICING.successBonusNumber,
-                        'priceCurrency': 'EUR',
-                        'priceSpecification': {
-                            '@type': 'PriceSpecification',
-                            'price': DEFENSE_POINTS_PRICING.successBonusFormatted,
-                            'priceCurrency': 'EUR',
-                            'valueAddedTaxIncluded': false
-                        },
-                        'itemOffered': {
-                            '@type': 'Service',
-                            'name': DEFENSE_POINTS_PRICING.serviceName,
-                            'serviceType': DEFENSE_POINTS_PRICING.serviceType,
-                            'url': DEFENSE_POINTS_PRICING.url
-                        },
-                        'description': DEFENSE_POINTS_PRICING.successBonusDescription
-                    }
-                ]
-            },
+            'hasOfferCatalog': buildHonorariosOfferCatalogJsonLd(effectivePricing),
             'sameAs': [
                 'https://www.linkedin.com/company/autoridad-legal/',
                 'https://www.facebook.com/AutoridadLegal/',
@@ -208,10 +133,10 @@ export function getSitewideJsonLdV6(faqs?: FaqItem[], isHome = false) {
             },
             'mainEntity': faqs.map(faq => ({
                 '@type': 'Question',
-                'name': faq.question,
+                'name': renderPriceTokens(faq.question, effectivePricing),
                 'acceptedAnswer': {
                     '@type': 'Answer',
-                    'text': faq.answer
+                    'text': renderPriceTokens(faq.answer, effectivePricing)
                 }
             }))
         });
@@ -264,7 +189,9 @@ export function getSitewideJsonLdV6(faqs?: FaqItem[], isHome = false) {
             '@id': 'https://www.autoridad.legal/#webpage',
             'url': 'https://www.autoridad.legal/',
             'name': 'Abogado de Urgencia por Delitos contra la Seguridad Vial en Barcelona | 24h',
-            'description': 'Abogado penalista 24 h en Barcelona para alcoholemia, drogas, velocidad y sin carnet. Juicio rápido: 680 €, procurador incluido.',
+            'description': baseService?.base
+                ? `Abogado penalista 24 h en Barcelona para alcoholemia, drogas, velocidad y sin carnet. Juicio rápido: ${baseFeeText}, procurador incluido.`
+                : 'Abogado penalista 24 h en Barcelona para alcoholemia, drogas, velocidad y sin carnet. Juicio rápido con honorarios cerrados por escrito.',
             'inLanguage': 'es',
             'isPartOf': {
                 '@id': 'https://www.autoridad.legal/#website'
@@ -289,7 +216,21 @@ export function getSitewideJsonLdV6(faqs?: FaqItem[], isHome = false) {
     };
 }
 
-export function getHonorariosPageJsonLd() {
+export function getHonorariosPageJsonLd(pricing?: PublicPricingSnapshot) {
+    const effectivePricing = pricing ?? createUnavailablePricingSnapshot();
+    const baseService = effectivePricing.available
+        ? getServicePricing(effectivePricing, 'alcoholemia')
+        : null;
+    const proService = effectivePricing.available
+        ? getServicePricing(effectivePricing, 'profesionales')
+        : null;
+    const baseFeeText = baseService?.base
+        ? `${formatEURCompact(baseService.base.amount)} + IVA`
+        : CONSULTAR_HONORARIOS_LABEL;
+    const proFeeText = proService?.base
+        ? `${formatEURCompact(proService.base.amount)} + IVA`
+        : CONSULTAR_HONORARIOS_LABEL;
+
     const honorariosVideo = getVideoForPage('/honorarios');
     const honorariosVideoNode = honorariosVideo
         ? buildVideoObjectJsonLd(honorariosVideo, 'https://www.autoridad.legal/honorarios')
@@ -303,9 +244,9 @@ export function getHonorariosPageJsonLd() {
                 '@id': 'https://www.autoridad.legal/honorarios#webpage',
                 'url': 'https://www.autoridad.legal/honorarios',
                 'name': 'Precio, honorarios y financiación | Autoridad Legal',
-                'description': `Información sobre el modelo de honorarios cerrados, tarifas base de ${PRICING_SUMMARY.basePriceDisplay} y ${PRICING_SUMMARY.proPriceDisplay}, suplementos aplicables, desglose de IVA y modalidades de financiación para la defensa penal en juicios rápidos.`,
+                'description': `Información sobre el modelo de honorarios cerrados, tarifas base de ${baseFeeText} y ${proFeeText}, suplementos aplicables, desglose de IVA y modalidades de financiación para la defensa penal en juicios rápidos.`,
                 'inLanguage': 'es',
-                'dateModified': '2026-08-10T09:00:00+02:00',
+                'dateModified': `${effectivePricing.asOfDate}T09:00:00+02:00`,
                 'about': {
                     '@id': 'https://www.autoridad.legal/#organization'
                 },
@@ -335,104 +276,7 @@ export function getHonorariosPageJsonLd() {
                     }
                 ]
             },
-            {
-                '@type': 'OfferCatalog',
-                '@id': 'https://www.autoridad.legal/#honorarios',
-                'name': 'Catálogo de Honorarios Cerrados — Defensa en Seguridad Vial',
-                'itemListElement': [
-                    ...SERVICES_PRICING.map(svc => ({
-                        '@type': 'Offer',
-                        'name': svc.offerName,
-                        'url': svc.url,
-                        'availability': 'https://schema.org/InStock',
-                        'price': svc.priceNumber,
-                        'priceCurrency': 'EUR',
-                        'priceSpecification': {
-                            '@type': 'PriceSpecification',
-                            'price': svc.basePrice,
-                            'priceCurrency': 'EUR',
-                            'valueAddedTaxIncluded': false
-                        },
-                        'acceptedPaymentMethod': [
-                            {
-                                '@type': 'PaymentMethod',
-                                'name': 'Financiación externa (Klarna/Stripe), sujeta a aprobación bancaria'
-                            },
-                            {
-                                '@type': 'PaymentMethod',
-                                'name': 'Sistema de Facilidades de Pago Híbrido Flex 60/40 de Autoridad Legal'
-                            }
-                        ],
-                        'itemOffered': {
-                            '@type': 'Service',
-                            'name': svc.serviceName,
-                            'serviceType': svc.serviceType,
-                            'url': svc.url
-                        },
-                        'description': svc.description,
-                        'addOn': svc.applicableAddOns.map(addOnId => {
-                            const addOn = PRICING_ADDONS[addOnId];
-                            return {
-                                '@type': 'Offer',
-                                'name': addOn.name,
-                                'price': addOn.priceNumber,
-                                'priceCurrency': 'EUR',
-                                'priceSpecification': {
-                                    '@type': 'PriceSpecification',
-                                    'price': addOn.price,
-                                    'priceCurrency': 'EUR',
-                                    'valueAddedTaxIncluded': false
-                                },
-                                'description': addOn.description
-                            };
-                        })
-                    })),
-                    {
-                        '@type': 'Offer',
-                        '@id': 'https://www.autoridad.legal/defensa-puntos-carnet#tarifa-base',
-                        'name': DEFENSE_POINTS_PRICING.baseConcept,
-                        'url': DEFENSE_POINTS_PRICING.url,
-                        'availability': 'https://schema.org/InStock',
-                        'price': DEFENSE_POINTS_PRICING.basePriceNumber,
-                        'priceCurrency': 'EUR',
-                        'priceSpecification': {
-                            '@type': 'PriceSpecification',
-                            'price': DEFENSE_POINTS_PRICING.basePriceFormatted,
-                            'priceCurrency': 'EUR',
-                            'valueAddedTaxIncluded': false
-                        },
-                        'itemOffered': {
-                            '@type': 'Service',
-                            'name': DEFENSE_POINTS_PRICING.serviceName,
-                            'serviceType': DEFENSE_POINTS_PRICING.serviceType,
-                            'url': DEFENSE_POINTS_PRICING.url
-                        },
-                        'description': DEFENSE_POINTS_PRICING.baseDescription
-                    },
-                    {
-                        '@type': 'Offer',
-                        '@id': 'https://www.autoridad.legal/defensa-puntos-carnet#bono-exito',
-                        'name': DEFENSE_POINTS_PRICING.successBonusConcept,
-                        'url': DEFENSE_POINTS_PRICING.url,
-                        'availability': 'https://schema.org/InStock',
-                        'price': DEFENSE_POINTS_PRICING.successBonusNumber,
-                        'priceCurrency': 'EUR',
-                        'priceSpecification': {
-                            '@type': 'PriceSpecification',
-                            'price': DEFENSE_POINTS_PRICING.successBonusFormatted,
-                            'priceCurrency': 'EUR',
-                            'valueAddedTaxIncluded': false
-                        },
-                        'itemOffered': {
-                            '@type': 'Service',
-                            'name': DEFENSE_POINTS_PRICING.serviceName,
-                            'serviceType': DEFENSE_POINTS_PRICING.serviceType,
-                            'url': DEFENSE_POINTS_PRICING.url
-                        },
-                        'description': DEFENSE_POINTS_PRICING.successBonusDescription
-                    }
-                ]
-            },
+            buildHonorariosOfferCatalogJsonLd(effectivePricing),
             {
                 '@type': 'Organization',
                 '@id': 'https://www.autoridad.legal/#organization'

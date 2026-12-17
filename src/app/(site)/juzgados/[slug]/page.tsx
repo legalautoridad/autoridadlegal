@@ -2,7 +2,16 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getDistrictData, getPublishedDistrictSlugs } from '@/lib/db/district-content';
-import { getFormattedServicePrice, PRICING_ADDONS, PRICING_SUMMARY } from '@/lib/config/pricing';
+import {
+    CONSULTAR_HONORARIOS_LABEL,
+    formatEUR,
+    formatEURCompact,
+    getPublicPricing,
+    getServicePricing,
+    getSupplementByCode,
+    renderPriceTokens,
+} from '@/lib/pricing/public';
+import { PriceDisclaimer } from '@/components/pricing/PriceDisclaimer';
 import {
     CABECERA_TEXTOS,
     PASOS_QUE_HACER,
@@ -96,7 +105,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function JuzgadoDetailPage({ params }: PageProps) {
     const { slug } = await params;
-    const data = await getDistrictData(slug);
+    const [data, pricing] = await Promise.all([
+        getDistrictData(slug),
+        getPublicPricing(),
+    ]);
 
     if (!data || !data.published) {
         return notFound();
@@ -131,13 +143,33 @@ export default async function JuzgadoDetailPage({ params }: PageProps) {
               )}`
             : `Partido judicial de ${partido} · ${n} municipios`;
 
-    // 1.4 Línea de recargos desde la fuente de precios
-    const recargosLine = [
-        `${PRICING_ADDONS.reincidencia.shortLabel} ${PRICING_ADDONS.reincidencia.displayPrice}`,
-        `${PRICING_ADDONS.noConformidad.shortLabel} ${PRICING_ADDONS.noConformidad.displayPrice} (no aplica a profesionales)`,
-        `${PRICING_ADDONS.riesgoPrision.shortLabel} ${PRICING_ADDONS.riesgoPrision.displayPrice}`,
-        `${PRICING_ADDONS.asistenciaDetenido.shortLabel} ${PRICING_ADDONS.asistenciaDetenido.displayPrice}`,
-    ].join(', ');
+    const basePenalSvc = pricing.available ? getServicePricing(pricing, 'alcoholemia') : null;
+    const proSvc = pricing.available ? getServicePricing(pricing, 'profesionales') : null;
+    const proSup = pricing.available ? getSupplementByCode(pricing, 'conductor_profesional') : null;
+    const basePenal = basePenalSvc?.base ?? null;
+    const proPenal = proSvc?.base ?? null;
+
+    // 1.4 Línea de recargos desde la base de datos
+    const recargosItems = [
+        { code: 'reincidencia', suffix: '' },
+        { code: 'no_conformidad', suffix: ' (no aplica a profesionales)' },
+        { code: 'riesgo_prision', suffix: '' },
+        { code: 'asistencia_detenido', suffix: '' },
+    ]
+        .map(({ code, suffix }) => {
+            const sup = pricing.available ? getSupplementByCode(pricing, code) : null;
+            if (!sup || sup.pricingMode !== 'fixed' || sup.amount === null) return null;
+            const vatText =
+                pricing.showVatInclusivePrice && sup.amountWithVat !== null
+                    ? ` (con IVA: +${formatEUR(sup.amountWithVat)})`
+                    : '';
+            return `${sup.name} +${formatEURCompact(sup.amount)} + IVA${vatText}${suffix}`;
+        })
+        .filter((item): item is string => Boolean(item));
+    const recargosLine =
+        recargosItems.length > 0
+            ? recargosItems.join(', ')
+            : 'Suplementos tasados según circunstancias (consultar hoja de encargo)';
 
     // 1.5 Tarjetas prácticas (cada una solo si hay dato)
     const practicalCards: { title: string; content: string }[] = [];
@@ -185,14 +217,31 @@ export default async function JuzgadoDetailPage({ params }: PageProps) {
 
     reviewedCourtFaqs.forEach(row => {
         faqs.push({
-            question: row.question.trim(),
-            answer: row.answer.trim(),
+            question: renderPriceTokens(row.question.trim(), pricing),
+            answer: renderPriceTokens(row.answer.trim(), pricing),
         });
     });
 
+    const proExplain =
+        proSup?.amount !== null && proSup?.amount !== undefined && basePenal
+            ? ` (${formatEURCompact(basePenal.amount)} + ${formatEURCompact(proSup.amount)} de suplemento + IVA)`
+            : '';
+
     faqs.push({
         question: `¿Cuánto cuesta un abogado para el juicio rápido en ${partido}?`,
-        answer: `${PRICING_SUMMARY.basePriceDisplay} (procurador de los tribunales incluido) para el supuesto base en alcoholemia, drogas, velocidad y sin carnet; ${PRICING_SUMMARY.proPriceDisplay} para conductores profesionales (${PRICING_SUMMARY.proPriceExplanation}). Los suplementos están tasados y se comunican por escrito y por adelantado.`,
+        answer: basePenal
+            ? `${formatEURCompact(basePenal.amount)} + IVA${
+                  pricing.showVatInclusivePrice ? ` (Total con IVA: ${formatEUR(basePenal.amountWithVat)})` : ''
+              }, procurador de los tribunales incluido, para el supuesto base en alcoholemia, drogas, velocidad y sin carnet${
+                  proPenal
+                      ? `; ${formatEURCompact(proPenal.amount)} + IVA${
+                            pricing.showVatInclusivePrice
+                                ? ` (Total con IVA: ${formatEUR(proPenal.amountWithVat)})`
+                                : ''
+                        } para conductores profesionales${proExplain}`
+                      : ''
+              }. Los suplementos están tasados y se comunican por escrito y por adelantado.`
+            : `${CONSULTAR_HONORARIOS_LABEL}. Los honorarios y suplementos tasados se comunican siempre por escrito en la hoja de encargo previa.`,
     });
 
     // PASO 2: JSON-LD en un único @graph (sin crear Organization ni Person nuevos)
@@ -535,38 +584,71 @@ export default async function JuzgadoDetailPage({ params }: PageProps) {
                                 Tu caso en {partido}, según el delito
                             </h2>
                             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                                Honorarios cerrados de {PRICING_SUMMARY.basePriceDisplay} (procurador incluido) para el supuesto base (juicio rápido con conformidad). Los casos más complejos llevan suplementos tasados, comunicados por escrito y por adelantado.
+                                {basePenal ? (
+                                    <>
+                                        Honorarios cerrados de{' '}
+                                        <strong>{formatEURCompact(basePenal.amount)} + IVA</strong>
+                                        {pricing.showVatInclusivePrice
+                                            ? ` (Total con IVA: ${formatEUR(basePenal.amountWithVat)})`
+                                            : ''}{' '}
+                                        con procurador incluido para el supuesto base (juicio rápido con conformidad). Los casos más complejos llevan suplementos tasados, comunicados por escrito y por adelantado.
+                                    </>
+                                ) : (
+                                    `${CONSULTAR_HONORARIOS_LABEL}. Los honorarios y suplementos se comunican por escrito en la hoja de encargo.`
+                                )}
                             </p>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                            {DELITOS_TARJETAS.map(delito => (
-                                <div
-                                    key={delito.slug}
-                                    className="bg-slate-50/70 border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4"
-                                >
-                                    <div className="space-y-1.5">
-                                        <h3 className="text-base font-extrabold text-slate-900">
-                                            {delito.title}
-                                        </h3>
-                                        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                                            {delito.summary}
-                                        </p>
-                                    </div>
+                            {DELITOS_TARJETAS.map(delito => {
+                                const cardSvc = pricing.available
+                                    ? getServicePricing(pricing, delito.slug)
+                                    : null;
+                                const cardBase = cardSvc?.base ?? null;
+                                return (
+                                    <div
+                                        key={delito.slug}
+                                        className="bg-slate-50/70 border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4"
+                                    >
+                                        <div className="space-y-1.5">
+                                            <h3 className="text-base font-extrabold text-slate-900">
+                                                {delito.title}
+                                            </h3>
+                                            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                                                {delito.summary}
+                                            </p>
+                                        </div>
 
-                                    <div className="space-y-2 pt-1">
-                                        <p className="text-xl font-black text-slate-900">
-                                            {getFormattedServicePrice(delito.slug)}
-                                        </p>
-                                        <Link
-                                            href={delito.href}
-                                            className="inline-block text-xs sm:text-sm font-bold text-slate-900 underline hover:text-slate-700 py-1"
-                                        >
-                                            {delito.linkLabelPrefix} en {partido} →
-                                        </Link>
+                                        <div className="space-y-2 pt-1">
+                                            {cardBase ? (
+                                                <div>
+                                                    <p className="text-xl font-black text-slate-900">
+                                                        {formatEURCompact(cardBase.amount)}{' '}
+                                                        <span className="text-xs font-semibold uppercase text-slate-600">
+                                                            + IVA
+                                                        </span>
+                                                    </p>
+                                                    {pricing.showVatInclusivePrice && (
+                                                        <p className="text-xs text-slate-600">
+                                                            Total con IVA: {formatEUR(cardBase.amountWithVat)}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <p className="text-base font-bold text-slate-700">
+                                                    {CONSULTAR_HONORARIOS_LABEL}
+                                                </p>
+                                            )}
+                                            <Link
+                                                href={delito.href}
+                                                className="inline-block text-xs sm:text-sm font-bold text-slate-900 underline hover:text-slate-700 py-1"
+                                            >
+                                                {delito.linkLabelPrefix} en {partido} →
+                                            </Link>
+                                        </div>
                                     </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
 
                         <p className="text-xs sm:text-sm text-slate-600 leading-relaxed pt-1">
@@ -578,6 +660,14 @@ export default async function JuzgadoDetailPage({ params }: PageProps) {
                                 Ver honorarios completos
                             </Link>
                         </p>
+
+                        <PriceDisclaimer
+                            validFromDisplay={
+                                basePenal?.validFromDisplay ??
+                                (pricing.available ? pricing.validFromDisplay : null)
+                            }
+                            className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-4"
+                        />
 
                         <p className="text-xs sm:text-sm text-slate-600 leading-relaxed pt-1">
                             Si tu caso no es delito pero te pueden quitar puntos, consulta el{' '}

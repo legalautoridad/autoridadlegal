@@ -1,7 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PHONE_E164, PHONE_DISPLAY } from '@/lib/config';
-import { getFormattedServicePrice } from '@/lib/config/pricing';
+import {
+    CONSULTAR_HONORARIOS_LABEL,
+    formatEUR,
+    formatEURCompact,
+    getPublicPricing,
+    getServicePricing,
+    renderPriceTokens,
+} from '@/lib/pricing/public';
+import { PriceDisclaimer } from '@/components/pricing/PriceDisclaimer';
 import { getSiloConfig } from '@/lib/silo-config';
 import { getLocationBySlug, getLocations } from '@/lib/db/locations';
 import { DefenseStrategySelector } from '@/lib/strategies/strategy-selector';
@@ -89,16 +97,27 @@ export default async function ServiceTemplate({ service, city, faqs, cobertura, 
     const okfFaqs = city ? OKFService.getFaqs(service, city) : [];
     const okfPuntos = city ? OKFService.getPuntosDeInteres(city) : [];
 
-    const isProfesionales = service === 'profesionales';
+    const pricing = await getPublicPricing();
+    const servicePricing = pricing.available ? getServicePricing(pricing, service) : null;
+    const basePrice = servicePricing?.base ?? null;
     const pageVideo = !city ? getVideoForPage(`/${service}`) : undefined;
-    const priceText = isProfesionales
-        ? '680 € + 500 € de suplemento por conductor profesional'
-        : '680 €, procurador incluido';
+    const priceText = basePrice
+        ? `${formatEURCompact(basePrice.amount)} + IVA (${basePrice.includes || 'procurador incluido'})${
+              pricing.showVatInclusivePrice
+                  ? ` · Total con IVA: ${formatEUR(basePrice.amountWithVat)}`
+                  : ''
+          }`
+        : CONSULTAR_HONORARIOS_LABEL;
 
     // Use DB structured faqs if present, fallback to passed faqs or okfFaqs
-    const displayFaqs = (cobertura && cobertura.faqs && cobertura.faqs.length > 0)
+    const rawFaqs = (cobertura && cobertura.faqs && cobertura.faqs.length > 0)
         ? cobertura.faqs
         : (faqs && faqs.length > 0 ? faqs : okfFaqs);
+    const displayFaqs = rawFaqs.map((faq: any) => ({
+        ...faq,
+        question: renderPriceTokens(String(faq.question ?? ''), pricing),
+        answer: renderPriceTokens(String(faq.answer ?? ''), pricing),
+    }));
 
     // Map interest points for interactive map
     const displayPoints: PuntoDeInteres[] = (cobertura && cobertura.interestPoints && cobertura.interestPoints.length > 0)
@@ -168,8 +187,17 @@ export default async function ServiceTemplate({ service, city, faqs, cobertura, 
                             </h1>
 
                             <p className="text-lg md:text-xl text-slate-300 leading-relaxed font-bold">
-                                Especialistas en la defensa técnica de delitos de tráfico. Actuamos con urgencia para proteger tus derechos y minimizar consecuencias penales. {isProfesionales ? `Honorarios de ${priceText}.` : `Honorarios cerrados de ${priceText}.`}
+                                Especialistas en la defensa técnica de delitos de tráfico. Actuamos con urgencia para proteger tus derechos y minimizar consecuencias penales.{' '}
+                                {basePrice ? `Honorarios cerrados: ${priceText}.` : `${CONSULTAR_HONORARIOS_LABEL}.`}
                             </p>
+
+                            <PriceDisclaimer
+                                validFromDisplay={
+                                    basePrice?.validFromDisplay ??
+                                    (pricing.available ? pricing.validFromDisplay : null)
+                                }
+                                className="text-xs text-slate-400 leading-relaxed"
+                            />
 
                             <div className="pt-2 flex flex-col gap-3">
                                 <Link

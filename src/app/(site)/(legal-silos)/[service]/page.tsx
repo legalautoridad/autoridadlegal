@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation';
 import { getSiloConfig } from '@/lib/silo-config';
 import ServiceTemplate from '@/components/silo/ServiceTemplate';
 import { getServiceFaqs, getServiceBySlugFromDb, getServiceJsonLdConfig, normalizeServiceSlug } from '@/lib/db/services';
-import { SERVICES_PRICING, PRICING_ADDONS } from '@/lib/config/pricing';
+import { getPublicPricing, renderPriceTokens } from '@/lib/pricing/public';
+import { buildServiceOfferJsonLd } from '@/lib/seo/pricing-jsonld';
 import { DEFAULT_OG_IMAGE } from '@/lib/config';
 import { getVideoForPage } from '@/data/videos';
 import { buildVideoObjectJsonLd } from '@/lib/seo/video-jsonld';
@@ -74,10 +75,12 @@ export default async function ParentServicePage({ params }: PageProps) {
 
     const normSlug = normalizeServiceSlug(service);
     const config = getSiloConfig(normSlug);
-    const dbService = await getServiceBySlugFromDb(normSlug);
-    const serviceFaqs = await getServiceFaqs(normSlug);
+    const [dbService, serviceFaqs, pricing] = await Promise.all([
+        getServiceBySlugFromDb(normSlug),
+        getServiceFaqs(normSlug),
+        getPublicPricing(),
+    ]);
     const jsonLdConfig = getServiceJsonLdConfig(normSlug);
-    const pricingConfig = SERVICES_PRICING.find(s => s.slug === normSlug);
 
     if (!config) {
         return notFound();
@@ -85,19 +88,12 @@ export default async function ParentServicePage({ params }: PageProps) {
 
     const canonicalUrl = `https://www.autoridad.legal/${normSlug}`;
 
-    const offersObj: any = {
-        "@type": "Offer",
-        "@id": `${canonicalUrl}#offer`,
-        "url": canonicalUrl,
-        "availability": "https://schema.org/InStock",
-        "price": pricingConfig ? pricingConfig.priceNumber : jsonLdConfig.price,
-        "priceCurrency": "EUR",
-        "priceSpecification": {
-            "@type": "PriceSpecification",
-            "price": pricingConfig ? pricingConfig.basePrice : jsonLdConfig.price.toFixed(2),
-            "priceCurrency": "EUR",
-            "valueAddedTaxIncluded": false
-        },
+    const offersObj = {
+        ...buildServiceOfferJsonLd(pricing, normSlug, {
+            offerId: `${canonicalUrl}#offer`,
+            url: canonicalUrl,
+            includeAddOns: true,
+        }),
         "offeredBy": {
             "@type": "Organization",
             "@id": "https://www.autoridad.legal/#organization"
@@ -107,25 +103,6 @@ export default async function ParentServicePage({ params }: PageProps) {
             "@id": "https://www.gimenezolavarriaga.abogado/#person"
         }
     };
-
-    if (pricingConfig && pricingConfig.applicableAddOns.length > 0) {
-        offersObj["addOn"] = pricingConfig.applicableAddOns.map(addOnId => {
-            const addOn = PRICING_ADDONS[addOnId];
-            return {
-                "@type": "Offer",
-                "name": addOn.name,
-                "price": addOn.priceNumber,
-                "priceCurrency": "EUR",
-                "priceSpecification": {
-                    "@type": "PriceSpecification",
-                    "price": addOn.price,
-                    "priceCurrency": "EUR",
-                    "valueAddedTaxIncluded": false
-                },
-                "description": addOn.description
-            };
-        });
-    }
 
     // Schema.org Service + FAQPage Graph (Unified Offer pattern matching coverage pages)
     const graphNodes: any[] = [
@@ -192,10 +169,10 @@ export default async function ParentServicePage({ params }: PageProps) {
             "@id": `${canonicalUrl}#faq`,
             "mainEntity": serviceFaqs.map(faq => ({
                 "@type": "Question",
-                "name": faq.question,
+                "name": renderPriceTokens(faq.question, pricing),
                 "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": faq.answer
+                    "text": renderPriceTokens(faq.answer, pricing)
                 }
             }))
         });

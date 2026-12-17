@@ -2,6 +2,15 @@ import { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Phone, ExternalLink, ArrowRight, Quote } from 'lucide-react';
+import {
+    CONSULTAR_HONORARIOS_LABEL,
+    formatEUR,
+    formatEURCompact,
+    getPublicPricing,
+    getServicePricing,
+    getSupplementByCode,
+} from '@/lib/pricing/public';
+import { PriceDisclaimer } from '@/components/pricing/PriceDisclaimer';
 
 export const metadata: Metadata = {
     title: 'Santiago Giménez Olavarriaga | Abogado penalista ICAB 31.389',
@@ -31,7 +40,30 @@ export const metadata: Metadata = {
     },
 };
 
-export default function SantiagoGimenezPage() {
+export default async function SantiagoGimenezPage() {
+    const pricing = await getPublicPricing();
+    const baseSvc = pricing.available ? getServicePricing(pricing, 'alcoholemia')?.base : null;
+    const proSvc = pricing.available ? getServicePricing(pricing, 'profesionales')?.base : null;
+    const proSup = pricing.available ? getSupplementByCode(pricing, 'conductor_profesional') : null;
+
+    const feeAnswerText = baseSvc
+        ? `Honorarios cerrados de ${formatEURCompact(baseSvc.amount)} + IVA${
+              pricing.showVatInclusivePrice ? ` (Total con IVA: ${formatEUR(baseSvc.amountWithVat)})` : ''
+          } (procurador de los tribunales incluido) para el supuesto base en alcoholemia, drogas, velocidad y sin carnet${
+              proSvc
+                  ? `; ${formatEURCompact(proSvc.amount)} + IVA${
+                        pricing.showVatInclusivePrice
+                            ? ` (Total con IVA: ${formatEUR(proSvc.amountWithVat)})`
+                            : ''
+                    }${
+                        proSup?.amount !== null && proSup?.amount !== undefined
+                            ? ` (incluye suplemento de +${formatEURCompact(proSup.amount)} + IVA)`
+                            : ''
+                    } para conductores profesionales`
+                  : ''
+          }. Los suplementos están tasados por escrito.`
+        : `${CONSULTAR_HONORARIOS_LABEL}. Los honorarios cerrados y suplementos tasados se detallan por escrito en la hoja de encargo previa.`;
+
     const jsonLd = {
         '@context': 'https://schema.org',
         '@graph': [
@@ -146,7 +178,7 @@ export default function SantiagoGimenezPage() {
                         'name': '¿Cuánto cuestan sus honorarios?',
                         'acceptedAnswer': {
                             '@type': 'Answer',
-                            'text': 'Honorarios cerrados de 680 € (procurador de los tribunales incluido) para el supuesto base en alcoholemia, drogas, velocidad y sin carnet; 680 € + 500 € de suplemento para conductores profesionales. Los suplementos están tasados por escrito.'
+                            'text': feeAnswerText
                         }
                     }
                 ]
@@ -530,11 +562,18 @@ export default function SantiagoGimenezPage() {
                                     ¿Cuánto cuestan sus honorarios?
                                 </h3>
                                 <p>
-                                    Honorarios cerrados de 680 € (procurador de los tribunales incluido) para el supuesto base en alcoholemia, drogas, velocidad y sin carnet; 680 € + 500 € de suplemento para conductores profesionales. Los suplementos están tasados por escrito.{' '}
+                                    {feeAnswerText}{' '}
                                     <Link href="/honorarios" className="text-amber-400 hover:underline font-medium">
                                         Ver honorarios
                                     </Link>
                                 </p>
+                                <PriceDisclaimer
+                                    validFromDisplay={
+                                        baseSvc?.validFromDisplay ??
+                                        (pricing.available ? pricing.validFromDisplay : null)
+                                    }
+                                    className="text-xs text-slate-400 leading-relaxed pt-1"
+                                />
                             </div>
                         </div>
                     </section>

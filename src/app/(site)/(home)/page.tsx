@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
 import { PHONE_E164, PHONE_DISPLAY, DEFAULT_OG_IMAGE } from "@/lib/config";
-import { PRICING_SUMMARY } from "@/lib/config/pricing";
+import {
+    CONSULTAR_HONORARIOS_LABEL,
+    formatEUR,
+    formatEURCompact,
+    getPublicPricing,
+    getServicePricing,
+    getSupplementByCode,
+    renderPriceTokens,
+} from "@/lib/pricing/public";
+import { PriceDisclaimer } from "@/components/pricing/PriceDisclaimer";
 import Link from "next/link";
 import { YouTubeEmbed } from "@/components/media/YouTubeEmbed";
 import { YouTubeFacade } from "@/components/media/YouTubeFacade";
@@ -22,39 +31,60 @@ import {
 
 export const revalidate = 3600; // ISR revalidation for homepage FAQs
 
-export const metadata: Metadata = {
-    title: "Abogado de Urgencia por Delitos contra la Seguridad Vial en Barcelona | 24h",
-    description: "Abogado penalista 24 h en Barcelona para alcoholemia, drogas, velocidad y sin carnet. Juicio rápido: 680 €, procurador incluido.",
-    alternates: {
-        canonical: "https://www.autoridad.legal/",
-    },
-    openGraph: {
-        type: "website",
-        locale: "es_ES",
-        url: "https://www.autoridad.legal/",
-        siteName: "Autoridad Legal",
+export async function generateMetadata(): Promise<Metadata> {
+    const pricing = await getPublicPricing();
+    const base = pricing.available ? getServicePricing(pricing, "alcoholemia")?.base : null;
+    const description = base
+        ? `Abogado penalista 24 h en Barcelona para alcoholemia, drogas, velocidad y sin carnet. Juicio rápido: ${formatEURCompact(base.amount)} + IVA, procurador incluido.`
+        : "Abogado penalista 24 h en Barcelona para alcoholemia, drogas, velocidad y sin carnet. Juicio rápido con honorarios cerrados por escrito.";
+
+    return {
         title: "Abogado de Urgencia por Delitos contra la Seguridad Vial en Barcelona | 24h",
-        description: "Abogado penalista 24 h en Barcelona para alcoholemia, drogas, velocidad y sin carnet. Juicio rápido: 680 €, procurador incluido.",
-        images: [
-            {
-                url: DEFAULT_OG_IMAGE,
-                width: 1200,
-                height: 630,
-                alt: "Autoridad Legal - Abogado de Urgencia 24h",
-            },
-        ],
-    },
-    twitter: {
-        card: "summary_large_image",
-        title: "Abogado de Urgencia por Delitos contra la Seguridad Vial en Barcelona | 24h",
-        description: "Abogado penalista 24 h en Barcelona para alcoholemia, drogas, velocidad y sin carnet. Juicio rápido: 680 €, procurador incluido.",
-        images: [DEFAULT_OG_IMAGE],
-    },
-};
+        description,
+        alternates: {
+            canonical: "https://www.autoridad.legal/",
+        },
+        openGraph: {
+            type: "website",
+            locale: "es_ES",
+            url: "https://www.autoridad.legal/",
+            siteName: "Autoridad Legal",
+            title: "Abogado de Urgencia por Delitos contra la Seguridad Vial en Barcelona | 24h",
+            description,
+            images: [
+                {
+                    url: DEFAULT_OG_IMAGE,
+                    width: 1200,
+                    height: 630,
+                    alt: "Autoridad Legal - Abogado de Urgencia 24h",
+                },
+            ],
+        },
+        twitter: {
+            card: "summary_large_image",
+            title: "Abogado de Urgencia por Delitos contra la Seguridad Vial en Barcelona | 24h",
+            description,
+            images: [DEFAULT_OG_IMAGE],
+        },
+    };
+}
 
 export default async function MarketingPage() {
-    // Fetch brand FAQs from DB dynamically (strict SSR)
-    const homepageFaqs = await getHomepageFaqs();
+    // Fetch brand FAQs and pricing from DB dynamically (strict SSR)
+    const [rawHomepageFaqs, pricing] = await Promise.all([
+        getHomepageFaqs(),
+        getPublicPricing(),
+    ]);
+    const homepageFaqs = rawHomepageFaqs.map((faq) => ({
+        ...faq,
+        question: renderPriceTokens(faq.question, pricing),
+        answer: renderPriceTokens(faq.answer, pricing),
+    }));
+    const baseSvc = pricing.available ? getServicePricing(pricing, "alcoholemia") : null;
+    const proSvc = pricing.available ? getServicePricing(pricing, "profesionales") : null;
+    const proSup = pricing.available ? getSupplementByCode(pricing, "conductor_profesional") : null;
+    const basePrice = baseSvc?.base ?? null;
+    const proPrice = proSvc?.base ?? null;
     const homeVideo = getVideoForPage("/");
 
     return (
@@ -90,9 +120,37 @@ export default async function MarketingPage() {
                         </div>
 
                         {/* Anchor Text - Closer */}
-                        <p className="mt-4 bg-white/5 border border-prestige-gold/20 p-4 rounded-xl text-center text-sm text-white/95 w-full max-w-md lg:max-w-lg leading-relaxed shadow-lg">
-                            Honorarios cerrados de <strong className="text-prestige-gold text-lg">{PRICING_SUMMARY.basePriceDisplay}</strong> para el supuesto base (procurador de los tribunales incluido; {PRICING_SUMMARY.proPriceDisplay} para conductores profesionales). Sistema de pago seguro en custodia: los fondos solo se liberan tras la actuación judicial. Financiación hasta 12 meses.
-                        </p>
+                        <div className="mt-4 bg-white/5 border border-prestige-gold/20 p-4 rounded-xl text-center text-sm text-white/95 w-full max-w-md lg:max-w-lg leading-relaxed shadow-lg space-y-1.5">
+                            {basePrice ? (
+                                <>
+                                    <p>
+                                        Honorarios cerrados de{' '}
+                                        <strong className="text-prestige-gold text-lg">
+                                            {formatEURCompact(basePrice.amount)} + IVA
+                                        </strong>{' '}
+                                        para el supuesto base (procurador de los tribunales incluido
+                                        {proPrice
+                                            ? `; ${formatEURCompact(proPrice.amount)} + IVA para conductores profesionales`
+                                            : ''}
+                                        ).
+                                    </p>
+                                    {pricing.showVatInclusivePrice && (
+                                        <p className="text-xs text-slate-300">
+                                            Total con IVA: {formatEUR(basePrice.amountWithVat)}
+                                            {proPrice ? ` · Profesionales: ${formatEUR(proPrice.amountWithVat)}` : ''}
+                                        </p>
+                                    )}
+                                </>
+                            ) : (
+                                <p>
+                                    Honorarios cerrados por escrito:{' '}
+                                    <strong className="text-prestige-gold">{CONSULTAR_HONORARIOS_LABEL}</strong>.
+                                </p>
+                            )}
+                            <p className="text-xs text-white/85">
+                                Sistema de pago seguro en custodia: los fondos solo se liberan tras la actuación judicial. Financiación hasta 12 meses.
+                            </p>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -121,8 +179,36 @@ export default async function MarketingPage() {
                     Defensa Premium frente a Juicios Rápidos
                 </h2>
                 <p className="font-body-lg text-lg text-slate-700 leading-relaxed">
-                    Ofrecemos una defensa penal integral con precio cerrado de {PRICING_SUMMARY.basePriceDisplay} (procurador incluido) para el supuesto base y {PRICING_SUMMARY.proPriceDisplay} para conductores profesionales ({PRICING_SUMMARY.proPriceExplanation}). Los supuestos de mayor complejidad llevan suplementos fijos y tasados, comunicados siempre por escrito y por adelantado. {PRICING_SUMMARY.taxNoteShort} Utilizamos un sistema de depósito seguro donde el pago se custodia y solo se libera al finalizar el procedimiento judicial, ofreciendo máxima transparencia y financiación flexible hasta doce meses.
+                    {basePrice && proPrice ? (
+                        <>
+                            Ofrecemos una defensa penal integral con precio cerrado de{' '}
+                            <strong>{formatEURCompact(basePrice.amount)} + IVA</strong>
+                            {pricing.showVatInclusivePrice
+                                ? ` (Total con IVA: ${formatEUR(basePrice.amountWithVat)})`
+                                : ''}{' '}
+                            con procurador incluido para el supuesto base y{' '}
+                            <strong>{formatEURCompact(proPrice.amount)} + IVA</strong>
+                            {pricing.showVatInclusivePrice
+                                ? ` (Total con IVA: ${formatEUR(proPrice.amountWithVat)})`
+                                : ''}{' '}
+                            para conductores profesionales
+                            {proSup?.amount !== null && proSup?.amount !== undefined
+                                ? ` (suplemento de +${formatEURCompact(proSup.amount)} + IVA)`
+                                : ''}
+                            .
+                        </>
+                    ) : (
+                        <>Ofrecemos una defensa penal integral con precio cerrado por escrito ({CONSULTAR_HONORARIOS_LABEL}).</>
+                    )}{' '}
+                    Los supuestos de mayor complejidad llevan suplementos fijos y tasados, comunicados siempre por escrito y por adelantado. Utilizamos un sistema de depósito seguro donde el pago se custodia y solo se libera al finalizar el procedimiento judicial, ofreciendo máxima transparencia y financiación flexible hasta doce meses.
                 </p>
+                <PriceDisclaimer
+                    validFromDisplay={
+                        basePrice?.validFromDisplay ??
+                        (pricing.available ? pricing.validFromDisplay : null)
+                    }
+                    className="text-xs text-slate-600 leading-relaxed"
+                />
             </article>
 
             {homeVideo && (

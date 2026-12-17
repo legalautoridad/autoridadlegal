@@ -1,7 +1,16 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { PHONE_CALL_E164, PHONE_CALL_DISPLAY, WHATSAPP_URL, WHATSAPP_DISPLAY } from '@/lib/contact';
-import { DEFENSE_POINTS_PRICING } from '@/lib/config/pricing';
+import {
+    CONSULTAR_HONORARIOS_LABEL,
+    formatEUR,
+    formatEURCompact,
+    formatSchemaPrice,
+    getPublicPricing,
+    getServicePricing,
+    renderPriceTokens,
+} from '@/lib/pricing/public';
+import { PriceDisclaimer } from '@/components/pricing/PriceDisclaimer';
 import { WIKIDATA_AREAS, DEFENSE_POINTS_KNOWS_ABOUT } from '@/lib/seo/wikidata';
 import { getServiceBySlugFromDb, getServiceFaqs } from '@/lib/db/services';
 import { ReviewedBy } from '@/components/legal/ReviewedBy';
@@ -54,11 +63,78 @@ export const metadata: Metadata = {
 };
 
 export default async function DefensaPuntosCarnetPage() {
-    const dbService = await getServiceBySlugFromDb('defensa-puntos-carnet');
-    const dbFaqs = await getServiceFaqs('defensa-puntos-carnet');
+    const [dbService, dbFaqs, pricing] = await Promise.all([
+        getServiceBySlugFromDb('defensa-puntos-carnet'),
+        getServiceFaqs('defensa-puntos-carnet'),
+        getPublicPricing(),
+    ]);
+
+    const puntosPricing = pricing.available
+        ? getServicePricing(pricing, 'defensa-puntos-carnet')
+        : null;
+    const puntosBase = puntosPricing?.base ?? null;
+    const puntosBonus = puntosPricing?.successFee ?? null;
 
     // Use DB FAQs if available, otherwise fallback to canonical data
-    const faqsSource = dbFaqs && dbFaqs.length > 0 ? dbFaqs : ALL_PUNTOS_FAQS;
+    const rawFaqsSource = dbFaqs && dbFaqs.length > 0 ? dbFaqs : ALL_PUNTOS_FAQS;
+    const faqsSource = rawFaqsSource.map((faq) => ({
+        ...faq,
+        question: renderPriceTokens(faq.question, pricing),
+        answer: renderPriceTokens(faq.answer, pricing),
+    }));
+
+    const offerCatalogItems: Record<string, unknown>[] = [];
+    if (puntosBase) {
+        offerCatalogItems.push({
+            '@type': 'Offer',
+            '@id': `${CANONICAL_URL}#tarifa-base`,
+            'name': puntosBase.name,
+            'url': CANONICAL_URL,
+            'price': formatSchemaPrice(puntosBase.amount),
+            'priceCurrency': 'EUR',
+            'availability': 'https://schema.org/InStock',
+            'priceSpecification': {
+                '@type': 'UnitPriceSpecification',
+                'price': formatSchemaPrice(puntosBase.amount),
+                'priceCurrency': 'EUR',
+                'valueAddedTaxIncluded': false,
+            },
+            'description':
+                puntosBase.includes ||
+                puntosBase.description ||
+                'Provisión base de defensa técnica administrativa en toda España.',
+        });
+    } else {
+        offerCatalogItems.push({
+            '@type': 'Offer',
+            '@id': `${CANONICAL_URL}#tarifa-base`,
+            'name': CONSULTAR_HONORARIOS_LABEL,
+            'url': CANONICAL_URL,
+            'priceCurrency': 'EUR',
+        });
+    }
+
+    if (puntosBonus) {
+        offerCatalogItems.push({
+            '@type': 'Offer',
+            '@id': `${CANONICAL_URL}#bono-exito`,
+            'name': puntosBonus.name,
+            'url': CANONICAL_URL,
+            'price': formatSchemaPrice(puntosBonus.amount),
+            'priceCurrency': 'EUR',
+            'availability': 'https://schema.org/InStock',
+            'priceSpecification': {
+                '@type': 'UnitPriceSpecification',
+                'price': formatSchemaPrice(puntosBonus.amount),
+                'priceCurrency': 'EUR',
+                'valueAddedTaxIncluded': false,
+            },
+            'description':
+                puntosBonus.conditions ||
+                puntosBonus.description ||
+                'Bono de éxito condicionado exclusivamente a la conservación del permiso de conducir.',
+        });
+    }
 
     // Structured JSON-LD Graph (Module 5)
     const graphNodes: any[] = [
@@ -84,40 +160,7 @@ export default async function DefensaPuntosCarnetPage() {
                 '@type': 'OfferCatalog',
                 '@id': `${CANONICAL_URL}#offers`,
                 'name': 'Tarifas del servicio de defensa de multas y puntos',
-                'itemListElement': [
-                    {
-                        '@type': 'Offer',
-                        '@id': `${CANONICAL_URL}#tarifa-base`,
-                        'name': DEFENSE_POINTS_PRICING.baseConcept,
-                        'url': CANONICAL_URL,
-                        'price': DEFENSE_POINTS_PRICING.basePriceNumber,
-                        'priceCurrency': 'EUR',
-                        'availability': 'https://schema.org/InStock',
-                        'priceSpecification': {
-                            '@type': 'PriceSpecification',
-                            'price': DEFENSE_POINTS_PRICING.basePriceFormatted,
-                            'priceCurrency': 'EUR',
-                            'valueAddedTaxIncluded': false,
-                        },
-                        'description': DEFENSE_POINTS_PRICING.baseDescription,
-                    },
-                    {
-                        '@type': 'Offer',
-                        '@id': `${CANONICAL_URL}#bono-exito`,
-                        'name': DEFENSE_POINTS_PRICING.successBonusConcept,
-                        'url': CANONICAL_URL,
-                        'price': DEFENSE_POINTS_PRICING.successBonusNumber,
-                        'priceCurrency': 'EUR',
-                        'availability': 'https://schema.org/InStock',
-                        'priceSpecification': {
-                            '@type': 'PriceSpecification',
-                            'price': DEFENSE_POINTS_PRICING.successBonusFormatted,
-                            'priceCurrency': 'EUR',
-                            'valueAddedTaxIncluded': false,
-                        },
-                        'description': DEFENSE_POINTS_PRICING.successBonusDescription,
-                    },
-                ],
+                'itemListElement': offerCatalogItems,
             },
         },
         {
@@ -545,41 +588,84 @@ export default async function DefensaPuntosCarnetPage() {
                                 <tbody className="divide-y divide-white/5 font-medium">
                                     <tr className="hover:bg-white/5 transition-colors">
                                         <th scope="row" className="py-5 px-6 font-bold text-white whitespace-nowrap">
-                                            {DEFENSE_POINTS_PRICING.baseConcept}
+                                            {puntosBase?.name ?? 'Provisión Base de Defensa Técnica'}
                                         </th>
-                                        <td className="py-5 px-6 text-xl font-black text-prestige-gold whitespace-nowrap">
-                                            {DEFENSE_POINTS_PRICING.basePriceDisplay}
+                                        <td className="py-5 px-6 whitespace-nowrap">
+                                            {puntosBase ? (
+                                                <div>
+                                                    <div className="text-xl font-black text-prestige-gold">
+                                                        {formatEURCompact(puntosBase.amount)}{' '}
+                                                        <span className="text-xs font-semibold uppercase text-slate-300">
+                                                            + IVA
+                                                        </span>
+                                                    </div>
+                                                    {pricing.showVatInclusivePrice && (
+                                                        <div className="text-xs text-slate-300">
+                                                            Total con IVA: {formatEUR(puntosBase.amountWithVat)}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="text-slate-300 font-semibold">
+                                                    {CONSULTAR_HONORARIOS_LABEL}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="py-5 px-6 text-slate-300">
                                             Abono inicial a la formalización del encargo.
                                         </td>
                                         <td className="py-5 px-6 text-slate-300">
-                                            {DEFENSE_POINTS_PRICING.baseDescription}.
+                                            {puntosBase?.includes ||
+                                                puntosBase?.description ||
+                                                'Análisis jurídico, interposición de alegaciones, recurso de reposición y recurso de alzada en vía administrativa.'}
                                         </td>
                                     </tr>
-                                    <tr className="hover:bg-white/5 transition-colors">
-                                        <th scope="row" className="py-5 px-6 font-bold text-white whitespace-nowrap">
-                                            {DEFENSE_POINTS_PRICING.successBonusConcept}
-                                        </th>
-                                        <td className="py-5 px-6 text-xl font-black text-emerald-400 whitespace-nowrap">
-                                            {DEFENSE_POINTS_PRICING.successBonusDisplay}
-                                        </td>
-                                        <td className="py-5 px-6 text-slate-300 font-semibold text-emerald-300">
-                                            Exclusivamente si se conserva el permiso de conducir.
-                                        </td>
-                                        <td className="py-5 px-6 text-slate-300">
-                                            {DEFENSE_POINTS_PRICING.successBonusDescription}.
-                                        </td>
-                                    </tr>
+                                    {puntosBonus && (
+                                        <tr className="hover:bg-white/5 transition-colors">
+                                            <th scope="row" className="py-5 px-6 font-bold text-white whitespace-nowrap">
+                                                {puntosBonus.name}
+                                            </th>
+                                            <td className="py-5 px-6 whitespace-nowrap">
+                                                <div>
+                                                    <div className="text-xl font-black text-emerald-400">
+                                                        {formatEURCompact(puntosBonus.amount)}{' '}
+                                                        <span className="text-xs font-semibold uppercase text-slate-300">
+                                                            + IVA
+                                                        </span>
+                                                    </div>
+                                                    {pricing.showVatInclusivePrice && (
+                                                        <div className="text-xs text-slate-300">
+                                                            Total con IVA: {formatEUR(puntosBonus.amountWithVat)}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td className="py-5 px-6 text-slate-300 font-semibold text-emerald-300">
+                                                Exclusivamente si se conserva el permiso de conducir.
+                                            </td>
+                                            <td className="py-5 px-6 text-slate-300">
+                                                {puntosBonus.conditions ||
+                                                    puntosBonus.description ||
+                                                    'Devengado únicamente en caso de resultado favorable con conservación de puntos.'}
+                                            </td>
+                                        </tr>
+                                    )}
                                 </tbody>
                             </table>
                         </div>
 
                         {/* NOTA LITERAL SOBRE HONORARIOS Y RÉGIMEN FISCAL (JUSTO DEBAJO DE LA TABLA) */}
                         <div className="bg-slate-900/90 border-l-4 border-prestige-gold p-6 rounded-r-2xl shadow-xl space-y-2">
-                            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                                {DEFENSE_POINTS_PRICING.taxNote}
+                            <p className="text-xs font-bold uppercase tracking-wider text-prestige-gold">
+                                Nota informativa sobre honorarios profesionales y régimen fiscal
                             </p>
+                            <PriceDisclaimer
+                                validFromDisplay={
+                                    puntosBase?.validFromDisplay ??
+                                    (pricing.available ? pricing.validFromDisplay : null)
+                                }
+                                className="text-xs sm:text-sm text-slate-300 leading-relaxed"
+                            />
                         </div>
 
                         <div className="pt-2">
@@ -613,7 +699,7 @@ export default async function DefensaPuntosCarnetPage() {
                                             {cluster.name}
                                         </h3>
                                         <p className="text-xs md:text-sm text-slate-400">
-                                            {cluster.description}
+                                            {renderPriceTokens(cluster.description, pricing)}
                                         </p>
                                     </div>
 
@@ -624,11 +710,11 @@ export default async function DefensaPuntosCarnetPage() {
                                                 className="group border border-white/10 rounded-xl bg-slate-900/80 p-5 shadow-sm hover:border-prestige-gold/50 transition-colors"
                                             >
                                                 <summary className="flex justify-between items-center cursor-pointer font-bold text-white hover:text-prestige-gold transition-colors select-none list-none [&::-webkit-details-marker]:hidden">
-                                                    <span className="pr-4">{faq.question}</span>
+                                                    <span className="pr-4">{renderPriceTokens(faq.question, pricing)}</span>
                                                     <ChevronDown className="w-5 h-5 text-slate-400 group-open:rotate-180 transition-transform shrink-0" />
                                                 </summary>
                                                 <div className="mt-4 text-sm text-slate-300 leading-relaxed border-t border-white/10 pt-3">
-                                                    <p>{faq.answer}</p>
+                                                    <p>{renderPriceTokens(faq.answer, pricing)}</p>
                                                 </div>
                                             </details>
                                         ))}

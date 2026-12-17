@@ -1,44 +1,64 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
-import { ACUERDO_HONORARIOS_CONFIG } from '@/lib/config/acuerdo-honorarios-source';
-import { PRICING_SUMMARY } from '@/lib/config/pricing';
+import {
+    ACUERDO_HONORARIOS_CONFIG,
+    buildAcuerdoHonorariosConfig,
+} from '@/lib/config/acuerdo-honorarios-source';
+import {
+    formatEURCompact,
+    getPublicPricing,
+    getServicePricing,
+} from '@/lib/pricing/public';
+import { PriceDisclaimer } from '@/components/pricing/PriceDisclaimer';
 import { DEFAULT_OG_IMAGE, PHONE_E164, PHONE_DISPLAY } from '@/lib/config';
 import { FileText, Download, ShieldCheck, Scale, Award, AlertCircle, Phone, ArrowLeft } from 'lucide-react';
 
-export const metadata: Metadata = {
-    title: 'Modelo Estándar de Hoja de Encargo y Acuerdo de Honorarios | Autoridad Legal',
-    description: 'Modelo transparente de hoja de encargo profesional para juicios rápidos por alcoholemia, drogas, velocidad, sin carné y conductores profesionales. Honorarios cerrados de 680 € (procurador incluido) e información deontológica ICAB 31.389.',
-    robots: {
-        index: false,
-        follow: true,
-    },
-    alternates: {
-        canonical: ACUERDO_HONORARIOS_CONFIG.canonicalUrl,
-    },
-    openGraph: {
-        title: 'Modelo Estándar de Hoja de Encargo y Acuerdo de Honorarios | Autoridad Legal',
-        description: `Modelo oficial de hoja de encargo para la defensa en juicios rápidos de tráfico en Barcelona. Honorarios de ${PRICING_SUMMARY.basePriceDisplay} (procurador incluido) y ${PRICING_SUMMARY.proPriceDisplay} para conductores profesionales.`,
-        url: ACUERDO_HONORARIOS_CONFIG.canonicalUrl,
-        type: 'article',
-        images: [
-            {
-                url: DEFAULT_OG_IMAGE,
-                width: 1200,
-                height: 630,
-                alt: 'Autoridad Legal — Modelo de Hoja de Encargo Profesional',
-            },
-        ],
-    },
-    twitter: {
-        card: 'summary_large_image',
-        title: 'Modelo Estándar de Hoja de Encargo y Acuerdo de Honorarios | Autoridad Legal',
-        description: `Modelo oficial de hoja de encargo para la defensa en juicios rápidos de tráfico en Barcelona. Honorarios de ${PRICING_SUMMARY.basePriceDisplay} (procurador incluido) y ${PRICING_SUMMARY.proPriceDisplay} para conductores profesionales.`,
-        images: [DEFAULT_OG_IMAGE],
-    },
-};
+export async function generateMetadata(): Promise<Metadata> {
+    const pricing = await getPublicPricing();
+    const base = pricing.available ? getServicePricing(pricing, 'alcoholemia')?.base : null;
+    const pro = pricing.available ? getServicePricing(pricing, 'profesionales')?.base : null;
+    const feeDesc =
+        base && pro
+            ? `Honorarios cerrados de ${formatEURCompact(base.amount)} + IVA (procurador incluido) y ${formatEURCompact(pro.amount)} + IVA para profesionales.`
+            : 'Honorarios cerrados por escrito (procurador incluido) e información deontológica ICAB 31.389.';
 
-export default function AcuerdoHonorariosPage() {
-    const { professional, sections, title, subtitle, version, effectiveDate, pdfUrl, canonicalUrl } = ACUERDO_HONORARIOS_CONFIG;
+    return {
+        title: 'Modelo Estándar de Hoja de Encargo y Acuerdo de Honorarios | Autoridad Legal',
+        description: `Modelo transparente de hoja de encargo profesional para juicios rápidos de tráfico. ${feeDesc}`,
+        robots: {
+            index: false,
+            follow: true,
+        },
+        alternates: {
+            canonical: ACUERDO_HONORARIOS_CONFIG.canonicalUrl,
+        },
+        openGraph: {
+            title: 'Modelo Estándar de Hoja de Encargo y Acuerdo de Honorarios | Autoridad Legal',
+            description: `Modelo oficial de hoja de encargo para juicios rápidos de tráfico en Barcelona. ${feeDesc}`,
+            url: ACUERDO_HONORARIOS_CONFIG.canonicalUrl,
+            type: 'article',
+            images: [
+                {
+                    url: DEFAULT_OG_IMAGE,
+                    width: 1200,
+                    height: 630,
+                    alt: 'Autoridad Legal — Modelo de Hoja de Encargo Profesional',
+                },
+            ],
+        },
+        twitter: {
+            card: 'summary_large_image',
+            title: 'Modelo Estándar de Hoja de Encargo y Acuerdo de Honorarios | Autoridad Legal',
+            description: `Modelo oficial de hoja de encargo para juicios rápidos de tráfico en Barcelona. ${feeDesc}`,
+            images: [DEFAULT_OG_IMAGE],
+        },
+    };
+}
+
+export default async function AcuerdoHonorariosPage() {
+    const pricing = await getPublicPricing();
+    const config = buildAcuerdoHonorariosConfig(pricing);
+    const { professional, sections, title, subtitle, version, effectiveDate, pdfUrl, canonicalUrl } = config;
 
     // Schema.org Article JSON-LD
     const articleJsonLd = {
@@ -248,7 +268,7 @@ export default function AcuerdoHonorariosPage() {
                             5. Precio del servicio base
                         </h2>
                         <p className="text-sm text-slate-300">
-                            Tarifas cerradas por escrito para el supuesto base en juicios rápidos de seguridad vial (derechos de procurador e IVA 21 % incluidos):
+                            Tarifas cerradas por escrito para el supuesto base en juicios rápidos de seguridad vial (derechos de procurador incluidos; importes base sin IVA y total con IVA 21 %):
                         </p>
 
                         <div className="overflow-x-auto rounded-xl border border-white/10 shadow-lg">
@@ -256,9 +276,9 @@ export default function AcuerdoHonorariosPage() {
                                 <thead>
                                     <tr className="bg-slate-900 text-xs font-bold text-slate-300 uppercase tracking-wider border-b border-white/10">
                                         <th className="py-3 px-4">Servicio</th>
-                                        <th className="py-3 px-4">Base Imponible</th>
+                                        <th className="py-3 px-4">Base Imponible (sin IVA)</th>
                                         <th className="py-3 px-4">IVA (21 %)</th>
-                                        <th className="py-3 px-4 text-right">Total (Procurador inc.)</th>
+                                        <th className="py-3 px-4 text-right">Total con IVA</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-white/5 text-slate-200">
@@ -273,6 +293,10 @@ export default function AcuerdoHonorariosPage() {
                                 </tbody>
                             </table>
                         </div>
+                        <PriceDisclaimer
+                            validFromDisplay={pricing.available ? pricing.validFromDisplay : null}
+                            className="text-xs text-slate-400 leading-relaxed"
+                        />
                     </section>
 
                     {/* Section 6 */}
@@ -281,7 +305,7 @@ export default function AcuerdoHonorariosPage() {
                             6. Suplementos tasados
                         </h2>
                         <p className="text-sm text-slate-300">
-                            Los suplementos solo se aplican cuando la circunstancia correspondiente concurre y exige un alcance distinto del servicio base, comunicándose siempre por escrito antes de la contratación. Todos los importes incluyen IVA:
+                            Los suplementos solo se aplican cuando la circunstancia correspondiente concurre y exige un alcance distinto del servicio base, comunicándose siempre por escrito antes de la contratación. Las cuantías se indican sin IVA:
                         </p>
 
                         <div className="overflow-x-auto rounded-xl border border-white/10 shadow-lg">
@@ -371,7 +395,7 @@ export default function AcuerdoHonorariosPage() {
                             9. Impago del importe pendiente
                         </h2>
                         <p className="text-sm text-slate-300 leading-relaxed">
-                            En caso de rechazo, devolución o falta de pago del segundo cargo pendiente en la modalidad fraccionada, la hoja de encargo prevé una cantidad de <strong>300 € en concepto de gestión de impago y recobro</strong>, además de los importes pendientes y acciones de reclamación correspondientes.
+                            {sections.find(s => s.id === 'impago')?.content}
                         </p>
                     </section>
 

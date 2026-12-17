@@ -73,23 +73,23 @@ export const PUNTOS_CLUSTERS: { name: string; description: string; faqs: { quest
     },
     {
         name: 'Honorarios profesionales, justificación del servicio y bono de éxito',
-        description: 'Condiciones de contratación, provisión base de 350 €, bono condicionado de 150 € y régimen tributario.',
+        description: 'Condiciones de contratación, provisión base ({{precio:defensa-puntos-carnet}} + IVA), bono condicionado ({{bono:defensa-puntos-carnet}} + IVA) y régimen tributario.',
         faqs: [
             {
                 question: '¿Cuánto cuesta la defensa de una multa para evitar la pérdida del carnet?',
-                answer: 'La defensa técnica letrada en Autoridad Legal tiene un coste cerrado de 350,00 € en concepto de honorarios profesionales base por el expediente sancionador administrativo completo. Adicionalmente, se pacta un bono de éxito condicionado de 150,00 €, devengable exclusivamente si el conductor conserva la vigencia legal de su carnet de conducir por anulación, caducidad o regeneración de puntos.',
+                answer: 'La defensa técnica letrada en Autoridad Legal tiene unos honorarios base de {{precio:defensa-puntos-carnet}} + IVA (Total con IVA: {{precio_iva:defensa-puntos-carnet}}) por el expediente sancionador administrativo completo. Adicionalmente, se pacta un bono de éxito condicionado de {{bono:defensa-puntos-carnet}} + IVA (Total con IVA: {{bono_iva:defensa-puntos-carnet}}), devengable exclusivamente si el conductor conserva la vigencia legal de su carnet de conducir por anulación, caducidad o regeneración de puntos.',
             },
             {
-                question: '¿Qué se considera exactamente «éxito» para el devengo del bono de 150 € en Autoridad Legal?',
+                question: '¿Qué se considera exactamente «éxito» para el devengo del bono de {{bono:defensa-puntos-carnet}} en Autoridad Legal?',
                 answer: 'Éxito es la consecución del objetivo sustancial: conservar la vigencia de la autorización para conducir vehículos a motor. El bono de éxito se devenga no solo si se anula la sanción, sino también si la tramitación permite alcanzar los 24 meses restaurando 12 puntos antes de la firmeza (artículo 65.1 LTSV), o si se recalifica la infracción a tipicidad sin pérdida de puntos.',
             },
             {
-                question: '¿Por qué 350 € es un precio competitivo frente a plataformas automáticas de recursos?',
-                answer: 'Los 350 € retribuyen la dirección letrada personalizada de un procedimiento complejo que nunca se resuelve con un formulario genérico. A diferencia de plataformas masivas de plantillas automáticas, Autoridad Legal audita cinemómetros, solicita pruebas, impugna informes policiales ampliatorios, formula alegaciones en audiencia, interpone recursos ordinarios y monitoriza permanentemente el Registro Central de la DGT hasta la resolución.',
+                question: '¿Por qué {{precio:defensa-puntos-carnet}} (+ IVA) es un precio competitivo frente a plataformas automáticas de recursos?',
+                answer: 'La provisión base de {{precio:defensa-puntos-carnet}} + IVA retribuye la dirección letrada personalizada de un procedimiento complejo que nunca se resuelve con un formulario genérico. A diferencia de plataformas masivas de plantillas automáticas, Autoridad Legal audita cinemómetros, solicita pruebas, impugna informes policiales ampliatorios, formula alegaciones en audiencia, interpone recursos ordinarios y monitoriza permanentemente el Registro Central de la DGT hasta la resolución.',
             },
             {
                 question: '¿Cómo se aplican los impuestos y la facturación en los honorarios de Autoridad Legal?',
-                answer: 'Los importes de 350,00 € y 150,00 € corresponden estrictamente a honorarios letrados técnicos de dirección y representación. Los tributos aplicables conforme a la legislación vigente (IVA general del 21% o retenciones de IRPF) se liquidan y detallan formalmente en la hoja de encargo profesional firmada antes de iniciar las actuaciones.',
+                answer: 'Los importes de {{precio:defensa-puntos-carnet}} y {{bono:defensa-puntos-carnet}} corresponden estrictamente a honorarios letrados técnicos de dirección y representación sin IVA. Los tributos aplicables conforme a la legislación vigente (IVA general del 21% o retenciones de IRPF) se liquidan y detallan formalmente en la hoja de encargo profesional firmada antes de iniciar las actuaciones.',
             },
         ],
     },

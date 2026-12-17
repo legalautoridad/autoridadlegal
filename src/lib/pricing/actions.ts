@@ -1,6 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
+import { PRICING_CACHE_TAG } from '@/lib/pricing/config';
 import { createClient } from '@/lib/supabase/server';
 import {
     endServicePriceSchema,
@@ -44,8 +45,18 @@ async function requirePlatformAdmin() {
 }
 
 function revalidatePricingRoutes() {
+    revalidateTag(PRICING_CACHE_TAG, 'max');
     revalidatePath('/admin/precios');
+    revalidatePath('/');
     revalidatePath('/honorarios');
+    revalidatePath('/alcoholemia');
+    revalidatePath('/drogas');
+    revalidatePath('/velocidad');
+    revalidatePath('/sin-carnet');
+    revalidatePath('/profesionales');
+    revalidatePath('/defensa-puntos-carnet');
+    revalidatePath('/llms.txt');
+    revalidatePath('/llms-full.txt');
 }
 
 export async function setServicePriceAction(

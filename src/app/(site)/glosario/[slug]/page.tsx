@@ -4,6 +4,14 @@ import Link from 'next/link';
 import { PHONE_E164, PHONE_DISPLAY, DEFAULT_OG_IMAGE } from '@/lib/config';
 import { getAllGlosarioTerms, getGlosarioTermBySlug, getPublicRelatedLinks } from '@/lib/db/glosario';
 import { BookOpen, ArrowLeft, ShieldCheck, FileText } from 'lucide-react';
+import {
+    CONSULTAR_HONORARIOS_LABEL,
+    formatEUR,
+    formatEURCompact,
+    getPublicPricing,
+    getServicePricing,
+} from '@/lib/pricing/public';
+import { PriceDisclaimer } from '@/components/pricing/PriceDisclaimer';
 
 interface GlosarioPageProps {
     params: Promise<{ slug: string }>;
@@ -77,7 +85,11 @@ export default async function GlosarioTermPage({ params }: GlosarioPageProps) {
     }
 
     const canonicalUrl = `https://www.autoridad.legal/glosario/${term.slug}`;
-    const relatedLinks = await getPublicRelatedLinks(term.id);
+    const [relatedLinks, pricing] = await Promise.all([
+        getPublicRelatedLinks(term.id),
+        getPublicPricing(),
+    ]);
+    const baseFee = pricing.available ? getServicePricing(pricing, 'alcoholemia')?.base : null;
 
     // Filter sameAs: ONLY specific valid URLs, NEVER generic "https://wikidata.org"
     const hasSpecificSameAs = term.schema_url && 
@@ -186,8 +198,28 @@ export default async function GlosarioTermPage({ params }: GlosarioPageProps) {
                         ¿Tiene una citación o atestado relacionado con {term.name}?
                     </h3>
                     <p className="text-slate-300 text-sm leading-relaxed">
-                        Nuestros abogados penalistas intervienen desde la primera asistencia en comisaría o juzgado de guardia en toda la provincia de Barcelona por honorarios cerrados de 680 € (procurador de los tribunales incluido).
+                        {baseFee ? (
+                            <>
+                                Nuestros abogados penalistas intervienen desde la primera asistencia en comisaría o juzgado de guardia en toda la provincia de Barcelona por honorarios cerrados de{' '}
+                                <strong className="text-white">{formatEURCompact(baseFee.amount)} + IVA</strong>
+                                {pricing.showVatInclusivePrice
+                                    ? ` (Total con IVA: ${formatEUR(baseFee.amountWithVat)})`
+                                    : ''}{' '}
+                                (procurador de los tribunales incluido).
+                            </>
+                        ) : (
+                            <>
+                                Nuestros abogados penalistas intervienen desde la primera asistencia en comisaría o juzgado de guardia en toda la provincia de Barcelona ({CONSULTAR_HONORARIOS_LABEL}).
+                            </>
+                        )}
                     </p>
+                    <PriceDisclaimer
+                        validFromDisplay={
+                            baseFee?.validFromDisplay ??
+                            (pricing.available ? pricing.validFromDisplay : null)
+                        }
+                        className="text-xs text-slate-400 leading-relaxed"
+                    />
                     <div className="pt-2 flex flex-wrap gap-4">
                         <a
                             href={`tel:${PHONE_E164}`}
