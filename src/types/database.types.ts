@@ -57,6 +57,12 @@ export type CaseEventType =
     | 'assigned'
     | 'edited';
 
+export type ServicePriceKind = 'base' | 'success_fee';
+
+export type SupplementPricingMode = 'fixed' | 'quote';
+
+export type PaymentOptionKind = 'full' | 'financing' | 'split';
+
 export interface OpenCaseFromLeadResult {
     case_id: string;
     client_id: string;
@@ -220,6 +226,7 @@ export interface Database {
                     created_at: string;
                     updated_at: string | null;
                     updated_by: string | null;
+                    service_id: string | null;
                 };
                 Insert: Partial<Database['public']['Tables']['cases']['Row']>;
                 Update: Partial<Database['public']['Tables']['cases']['Row']>;
@@ -238,6 +245,140 @@ export interface Database {
                 };
                 Insert: Partial<Database['public']['Tables']['case_events']['Row']>;
                 Update: Partial<Database['public']['Tables']['case_events']['Row']>;
+            };
+            services: {
+                Row: {
+                    id: string;
+                    slug: string;
+                    name: string;
+                    theme: string | null;
+                    colors: Json | null;
+                    seo: Json | null;
+                    hero: Json | null;
+                    stats: Json | null;
+                    pain_points: Json | null;
+                    features: Json | null;
+                    created_at: string;
+                    updated_at: string | null;
+                    last_reviewed: string | null;
+                };
+                Insert: Partial<Database['public']['Tables']['services']['Row']>;
+                Update: Partial<Database['public']['Tables']['services']['Row']>;
+            };
+            service_prices: {
+                Row: {
+                    id: string;
+                    service_id: string;
+                    price_kind: ServicePriceKind;
+                    name: string;
+                    description: string | null;
+                    amount: number;
+                    currency: string;
+                    vat_rate: number;
+                    amount_includes_vat: boolean;
+                    includes: string | null;
+                    conditions: string | null;
+                    valid_from: string;
+                    valid_to: string | null;
+                    source: string | null;
+                    created_at: string;
+                    updated_at: string;
+                };
+                Insert: Partial<Database['public']['Tables']['service_prices']['Row']>;
+                Update: Partial<Database['public']['Tables']['service_prices']['Row']>;
+            };
+            price_supplements: {
+                Row: {
+                    id: string;
+                    code: string;
+                    name: string;
+                    description: string | null;
+                    pricing_mode: SupplementPricingMode;
+                    amount: number | null;
+                    currency: string;
+                    vat_rate: number;
+                    sort_order: number;
+                    is_active: boolean;
+                    valid_from: string;
+                    valid_to: string | null;
+                    source: string | null;
+                    created_at: string;
+                    updated_at: string;
+                };
+                Insert: Partial<Database['public']['Tables']['price_supplements']['Row']>;
+                Update: Partial<Database['public']['Tables']['price_supplements']['Row']>;
+            };
+            price_supplement_services: {
+                Row: {
+                    supplement_id: string;
+                    service_id: string;
+                };
+                Insert: Database['public']['Tables']['price_supplement_services']['Row'];
+                Update: Partial<Database['public']['Tables']['price_supplement_services']['Row']>;
+            };
+            payment_options: {
+                Row: {
+                    code: string;
+                    name: string;
+                    description: string | null;
+                    kind: PaymentOptionKind;
+                    first_payment_pct: number | null;
+                    second_payment_days: number | null;
+                    max_months: number | null;
+                    provider: string | null;
+                    is_active: boolean;
+                    sort_order: number;
+                };
+                Insert: Partial<Database['public']['Tables']['payment_options']['Row']> & {
+                    code: string;
+                    name: string;
+                    kind: PaymentOptionKind;
+                };
+                Update: Partial<Database['public']['Tables']['payment_options']['Row']>;
+            };
+            case_quotes: {
+                Row: {
+                    id: string;
+                    case_id: string;
+                    version: number;
+                    status: 'draft' | 'proposed' | 'accepted' | 'rejected' | 'superseded';
+                    service_id: string | null;
+                    payment_option_code: string | null;
+                    subtotal: number;
+                    discount_type: 'amount' | 'percent' | null;
+                    discount_value: number | null;
+                    discount_amount: number;
+                    discount_note: string | null;
+                    taxable_base: number;
+                    vat_rate: number;
+                    vat_amount: number;
+                    total: number;
+                    success_fee_total: number;
+                    notes: string | null;
+                    created_by: string | null;
+                    created_at: string;
+                    updated_at: string;
+                    proposed_at: string | null;
+                    decided_at: string | null;
+                };
+                Insert: Partial<Database['public']['Tables']['case_quotes']['Row']>;
+                Update: Partial<Database['public']['Tables']['case_quotes']['Row']>;
+            };
+            case_quote_items: {
+                Row: {
+                    id: string;
+                    quote_id: string;
+                    item_kind: 'base' | 'supplement' | 'success_fee' | 'custom';
+                    service_price_id: string | null;
+                    supplement_id: string | null;
+                    description: string;
+                    quantity: number;
+                    unit_amount: number;
+                    sort_order: number;
+                    created_at: string;
+                };
+                Insert: Partial<Database['public']['Tables']['case_quote_items']['Row']>;
+                Update: Partial<Database['public']['Tables']['case_quote_items']['Row']>;
             };
         };
         Views: {
@@ -369,6 +510,34 @@ export interface Database {
                 };
                 Returns: AssignLeadResult;
             };
+            set_service_price: {
+                Args: {
+                    p_service_id: string;
+                    p_price_kind: string;
+                    p_amount: number;
+                    p_valid_from?: string;
+                    p_name?: string | null;
+                    p_description?: string | null;
+                    p_includes?: string | null;
+                    p_conditions?: string | null;
+                };
+                Returns: string;
+            };
+            end_service_price: {
+                Args: {
+                    p_service_id: string;
+                    p_price_kind: string;
+                    p_last_day?: string;
+                };
+                Returns: void;
+            };
+            create_case_quote: {
+                Args: {
+                    p_case_id: string;
+                    p_payment_option?: string;
+                };
+                Returns: string;
+            };
         };
     };
 }
@@ -376,3 +545,8 @@ export interface Database {
 export type AdminCaseListRow = Database['public']['Views']['admin_case_list']['Row'];
 export type CaseEventRow = Database['public']['Tables']['case_events']['Row'];
 export type CaseRow = Database['public']['Tables']['cases']['Row'];
+export type ServiceRow = Database['public']['Tables']['services']['Row'];
+export type ServicePriceRow = Database['public']['Tables']['service_prices']['Row'];
+export type PriceSupplementRow = Database['public']['Tables']['price_supplements']['Row'];
+export type PriceSupplementServiceRow = Database['public']['Tables']['price_supplement_services']['Row'];
+export type PaymentOptionRow = Database['public']['Tables']['payment_options']['Row'];

@@ -4,6 +4,7 @@ import {
     BarChart3,
     BookOpen,
     Briefcase,
+    Euro,
     FileText,
     Gavel,
     Inbox,
@@ -187,6 +188,23 @@ export default async function AdminDashboardPage() {
 
                         {actor.isAdmin && (
                             <>
+                                <Link
+                                    href="/admin/precios"
+                                    className="flex items-center gap-4 p-5 bg-white border border-slate-200 rounded-2xl hover:bg-slate-50 hover:border-indigo-200 transition-all group"
+                                >
+                                    <div className="p-3 bg-emerald-50 rounded-xl group-hover:bg-emerald-100 transition-colors">
+                                        <Euro className="h-6 w-6 text-emerald-600 group-hover:text-emerald-700" />
+                                    </div>
+                                    <div>
+                                        <h4 className="font-bold text-slate-900">
+                                            Gestionar Precios
+                                        </h4>
+                                        <p className="text-sm text-slate-500">
+                                            Tarifas por servicio, suplementos y formas de pago.
+                                        </p>
+                                    </div>
+                                </Link>
+
                                 <Link
                                     href="/admin/lawyers"
                                     className="flex items-center gap-4 p-5 bg-white border border-slate-200 rounded-2xl hover:bg-slate-50 hover:border-indigo-200 transition-all group"

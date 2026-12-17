@@ -7,6 +7,7 @@ import {
     BookOpen,
     Briefcase,
     ChevronDown,
+    Euro,
     ExternalLink,
     FileText,
     Gavel,
@@ -65,6 +66,7 @@ const ADMIN_PRIMARY_ITEMS: NavItem[] = [
 ];
 
 const ADMIN_SECONDARY_ITEMS: NavItem[] = [
+    { href: '/admin/precios', label: 'Precios', icon: Euro },
     { href: '/admin/verifications', label: 'Verificaciones', icon: ShieldCheck },
     { href: '/admin/articles', label: 'Artículos', icon: FileText },
     { href: '/admin/knowledge', label: 'Conocimiento RAG', icon: BookOpen },
