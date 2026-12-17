@@ -323,7 +323,7 @@ ${disclaimerText}`,
                 id: 'modalidad-6040',
                 number: '8',
                 title: `Modalidad de pago ${firstPct}/${Math.round(100 - firstPct)}`,
-                content: `La modalidad híbrida ${firstPct}/${Math.round(100 - firstPct)} permite abonar el ${firstPct} % inicial al contratar y el ${Math.round(100 - firstPct)} % restante a los ${secondDays} días (${pricing.showVatInclusivePrice ? 'importes con IVA incluido' : 'importes sin IVA'}):`,
+                content: `La modalidad híbrida ${firstPct}/${Math.round(100 - firstPct)} permite abonar el ${firstPct} % inicial al contratar y el ${Math.round(100 - firstPct)} % restante a los ${secondDays} días (${pricing.showVatInclusivePrice ? 'Total con IVA (21 %)' : 'importes sin IVA'}):`,
                 payment6040Table,
             },
             {

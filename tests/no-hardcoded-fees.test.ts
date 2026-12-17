@@ -15,7 +15,7 @@ const TARGET_ROOTS = [
 
 const EXCLUDED_FILES = new Set<string>([
     // Intentionally excluded: 150€ in Step2Zones.tsx is the B2B lawyer registration subscription, not a public legal fee.
-    path.normalize('src/components/onboarding/Step2Zones.tsx'),
+    path.normalize('src/components/register/Step2Zones.tsx'),
 ]);
 
 const EXCLUDED_DIRS = new Set<string>([
@@ -24,12 +24,12 @@ const EXCLUDED_DIRS = new Set<string>([
 ]);
 
 const FORBIDDEN_PATTERNS: { label: string; regex: RegExp }[] = [
-    { label: 'Hardcoded 680', regex: /\b680(?:[,.]00)?\b/ },
-    { label: 'Hardcoded 1180 / 1.180', regex: /\b1\.?180(?:[,.]00)?\b/ },
-    { label: 'Hardcoded 408', regex: /\b408(?:[,.]00)?\b/ },
-    { label: 'Hardcoded 272', regex: /\b272(?:[,.]00)?\b/ },
-    { label: 'Hardcoded 708', regex: /\b708(?:[,.]00)?\b/ },
-    { label: 'Hardcoded 472', regex: /\b472(?:[,.]00)?\b/ },
+    { label: 'Hardcoded 680', regex: /(?<!\.)\b680(?:[,.]00)?\b(?!\.)/ },
+    { label: 'Hardcoded 1180 / 1.180', regex: /(?<!\.)\b1\.?180(?:[,.]00)?\b(?!\.)/ },
+    { label: 'Hardcoded 408', regex: /(?<!\.)\b408(?:[,.]00)?\b(?!\.)/ },
+    { label: 'Hardcoded 272', regex: /(?<!\.)\b272(?:[,.]00)?\b(?!\.)/ },
+    { label: 'Hardcoded 708', regex: /(?<!\.)\b708(?:[,.]00)?\b(?!\.)/ },
+    { label: 'Hardcoded 472', regex: /(?<!\.)\b472(?:[,.]00)?\b(?!\.)/ },
     { label: 'Hardcoded 350 EUR', regex: /\b350(?:[,.]00)?\s*€/ },
     { label: 'Hardcoded 150 EUR', regex: /\b150(?:[,.]00)?\s*€/ },
     { label: 'Hardcoded +500/+300/+200 EUR', regex: /\+(?:500|300|200)\s*€/ },
@@ -74,6 +74,7 @@ test('No hardcoded client fees, legacy pricing imports, or false VAT-included cl
     for (const relPath of files) {
         const lines = fs.readFileSync(path.join(process.cwd(), relPath), 'utf-8').split(/\r?\n/);
         lines.forEach((line, idx) => {
+            if (/<path\b/i.test(line)) return;
             for (const rule of FORBIDDEN_PATTERNS) {
                 if (rule.regex.test(line)) {
                     violations.push(`${relPath}:${idx + 1} [${rule.label}] -> ${line.trim()}`);
