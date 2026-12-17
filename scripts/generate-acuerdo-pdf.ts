@@ -1,10 +1,69 @@
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
+import { createClient } from '@supabase/supabase-js';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { ACUERDO_HONORARIOS_CONFIG } from '../src/lib/config/acuerdo-honorarios-source';
+import { buildAcuerdoHonorariosConfig } from '../src/lib/config/acuerdo-honorarios-source';
+import {
+    buildSnapshotFromRows,
+    createUnavailablePricingSnapshot,
+    type PublicPricingSnapshot,
+    type RawPaymentOptionRow,
+    type RawServicePriceRow,
+    type RawServiceRow,
+    type RawSupplementRow,
+    type RawSupplementServiceRow,
+} from '../src/lib/pricing/public-helpers';
+
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
+
+async function loadPricingSnapshotForPdf(): Promise<PublicPricingSnapshot> {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) {
+        console.warn('[PDF Generator] Supabase env missing; using unavailable pricing snapshot');
+        return createUnavailablePricingSnapshot();
+    }
+
+    const supabase = createClient(url, key, { auth: { persistSession: false } });
+    const [servicesRes, pricesRes, supplementsRes, linksRes, paymentRes] = await Promise.all([
+        supabase.from('services').select('id, slug, name, stats'),
+        supabase
+            .from('service_prices')
+            .select('id, service_id, price_kind, name, description, amount, vat_rate, includes, conditions, valid_from, valid_to')
+            .order('valid_from', { ascending: false }),
+        supabase
+            .from('price_supplements')
+            .select('id, code, name, description, pricing_mode, amount, vat_rate, sort_order, is_active')
+            .eq('is_active', true)
+            .order('sort_order', { ascending: true }),
+        supabase.from('price_supplement_services').select('supplement_id, service_id'),
+        supabase
+            .from('payment_options')
+            .select('code, name, description, kind, first_payment_pct, second_payment_days, max_months, provider, is_active, sort_order')
+            .eq('is_active', true)
+            .order('sort_order', { ascending: true }),
+    ]);
+
+    if (servicesRes.error || pricesRes.error || supplementsRes.error || linksRes.error || paymentRes.error) {
+        console.warn('[PDF Generator] Supabase fetch warning; using unavailable snapshot');
+        return createUnavailablePricingSnapshot();
+    }
+
+    return buildSnapshotFromRows({
+        services: (servicesRes.data ?? []) as RawServiceRow[],
+        prices: (pricesRes.data ?? []) as RawServicePriceRow[],
+        supplements: (supplementsRes.data ?? []) as RawSupplementRow[],
+        supplementServices: (linksRes.data ?? []) as RawSupplementServiceRow[],
+        paymentOptions: (paymentRes.data ?? []) as RawPaymentOptionRow[],
+    });
+}
 
 async function generateAcuerdoPdf() {
+    const snapshot = await loadPricingSnapshotForPdf();
+    const config = buildAcuerdoHonorariosConfig(snapshot);
+
     const doc = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
@@ -24,17 +83,17 @@ async function generateAcuerdoPdf() {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
     doc.setTextColor(20, 30, 55); // Navy
-    doc.text(ACUERDO_HONORARIOS_CONFIG.title.toUpperCase(), 14, currentY);
+    doc.text(config.title.toUpperCase(), 14, currentY);
     currentY += 7;
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     doc.setTextColor(80, 90, 110);
-    doc.text(ACUERDO_HONORARIOS_CONFIG.subtitle, 14, currentY);
+    doc.text(config.subtitle, 14, currentY);
     currentY += 6;
 
     doc.setFontSize(8);
-    doc.text(`Versión: ${ACUERDO_HONORARIOS_CONFIG.version} | Vigencia: ${ACUERDO_HONORARIOS_CONFIG.effectiveDate}`, 14, currentY);
+    doc.text(`Versión: ${config.version} | Vigencia: ${config.effectiveDate}`, 14, currentY);
     currentY += 8;
 
     // Divider Line
@@ -44,7 +103,7 @@ async function generateAcuerdoPdf() {
     currentY += 8;
 
     // Iterate through sections
-    for (const sec of ACUERDO_HONORARIOS_CONFIG.sections) {
+    for (const sec of config.sections) {
         checkPageBreak(15);
 
         // Section Title
