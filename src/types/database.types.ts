@@ -8,6 +8,65 @@ export type Json =
 
 export type LeadStatusCode = 'new' | 'contacted' | 'converted' | 'discarded';
 
+export type LeadPriceEstimateStatus =
+    | 'ok'
+    | 'requiere_presupuesto'
+    | 'sin_servicio'
+    | 'sin_precio';
+
+export interface LeadPriceEstimateLine {
+    kind: 'base' | 'supplement';
+    code: string | null;
+    name: string;
+    amount: number;
+    vat_rate: number;
+    vat: number;
+    total: number;
+    auto: boolean;
+    reason: string;
+}
+
+export interface LeadPriceEstimateQuoteItem {
+    code: string;
+    name: string;
+    auto: boolean;
+    reason: string;
+}
+
+export interface LeadPriceEstimateSuccessFee {
+    name: string;
+    amount: number;
+    vat: number;
+    total: number;
+    conditions?: string | null;
+}
+
+export interface LeadPriceEstimateIgnoredItem {
+    code: string;
+    name: string;
+    reason: string;
+}
+
+export interface LeadPriceEstimate {
+    status: LeadPriceEstimateStatus;
+    message?: string | null;
+    incident_type?: string | null;
+    service_slug?: string | null;
+    service_name?: string | null;
+    valid_from?: string | null;
+    lines?: LeadPriceEstimateLine[];
+    net?: number | null;
+    vat?: number | null;
+    total?: number | null;
+    requires_quote?: boolean;
+    quote_items?: LeadPriceEstimateQuoteItem[];
+    success_fee?: LeadPriceEstimateSuccessFee | null;
+    ignored?: LeadPriceEstimateIgnoredItem[];
+    add?: string[];
+    remove?: string[];
+    computed_at?: string | null;
+}
+
 export type DiscardReasonCode =
     | 'no_contesta'
     | 'precio'
@@ -173,6 +232,14 @@ export interface Database {
                     discard_notes: string | null;
                     discarded_at: string | null;
                     discarded_by: string | null;
+                    price_estimate: LeadPriceEstimate | Json | null;
+                    price_estimate_net: number | null;
+                    price_estimate_vat: number | null;
+                    price_estimate_total: number | null;
+                    price_estimate_add: string[] | null;
+                    price_estimate_remove: string[] | null;
+                    price_estimate_at: string | null;
+                    price_estimate_stale: boolean | null;
                 };
                 Insert: Partial<Database['public']['Tables']['leads']['Row']>;
                 Update: Partial<Database['public']['Tables']['leads']['Row']>;
@@ -537,6 +604,26 @@ export interface Database {
                     p_payment_option?: string;
                 };
                 Returns: string;
+            };
+            estimate_price: {
+                Args: {
+                    p_incident_type: string | null;
+                    p_priors?: boolean;
+                    p_jail?: boolean;
+                    p_work_status?: string | null;
+                    p_needs_license_for_work?: boolean;
+                    p_add?: string[];
+                    p_remove?: string[];
+                };
+                Returns: LeadPriceEstimate;
+            };
+            recalculate_lead_price: {
+                Args: {
+                    p_lead_id: string;
+                    p_add?: string[] | null;
+                    p_remove?: string[] | null;
+                };
+                Returns: LeadPriceEstimate;
             };
         };
     };

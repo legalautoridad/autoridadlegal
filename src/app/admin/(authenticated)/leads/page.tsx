@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import {
+    AlertTriangle,
     ArrowLeft,
     Ban,
     CheckCircle2,
@@ -27,6 +28,7 @@ import {
 import { LeadLawyerFilter } from '@/components/admin/LeadLawyerFilter';
 import { LeadQuickAssign } from '@/components/admin/LeadQuickAssign';
 import type { ActiveLawyerOption } from '@/components/admin/LeadLifecycleActions';
+import { formatEstimateEur } from '@/lib/crm/pricing-estimate-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,7 +90,7 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
             supabase
                 .from('leads')
                 .select(
-                    'id, name, phone, email, systemin, incident_type, judicial_district, jail, is_taken, claimed_by, claimed_at, status, discard_reason, converted_case_id, created_at'
+                    'id, name, phone, email, systemin, incident_type, judicial_district, jail, is_taken, claimed_by, claimed_at, status, discard_reason, converted_case_id, price_estimate_net, price_estimate_total, price_estimate_stale, created_at'
                 )
                 .order('created_at', { ascending: false })
                 .limit(300),
@@ -282,6 +284,7 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
                                     <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                         <th className="py-3.5 px-4">Lead</th>
                                         <th className="py-3.5 px-4">Asunto / Partido</th>
+                                        <th className="py-3.5 px-4">Precio orient.</th>
                                         <th className="py-3.5 px-4">Canal / Fecha</th>
                                         <th className="py-3.5 px-4">Abogado</th>
                                         <th className="py-3.5 px-4">Estado</th>
@@ -366,6 +369,41 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
                                                             <Gavel className="w-3 h-3 text-slate-400" />
                                                             {lead.judicial_district}
                                                         </p>
+                                                    )}
+                                                </td>
+
+                                                <td className="py-3.5 px-4 text-xs whitespace-nowrap">
+                                                    {lead.price_estimate_net !== null &&
+                                                    lead.price_estimate_net !== undefined ? (
+                                                        <div>
+                                                            <p className="text-sm font-bold text-slate-900 inline-flex items-center gap-1">
+                                                                <span>
+                                                                    {formatEstimateEur(
+                                                                        Number(lead.price_estimate_net)
+                                                                    )}{' '}
+                                                                    <span className="text-[11px] font-semibold text-slate-500">
+                                                                        + IVA
+                                                                    </span>
+                                                                </span>
+                                                                {lead.price_estimate_stale && (
+                                                                    <span
+                                                                        title="Precio desactualizado"
+                                                                        className="text-amber-600"
+                                                                        aria-label="Precio desactualizado"
+                                                                    >
+                                                                        <AlertTriangle className="w-3.5 h-3.5" />
+                                                                    </span>
+                                                                )}
+                                                            </p>
+                                                            <p className="text-[11px] text-slate-500">
+                                                                Con IVA:{' '}
+                                                                {formatEstimateEur(
+                                                                    Number(lead.price_estimate_total)
+                                                                )}
+                                                            </p>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-slate-400">—</span>
                                                     )}
                                                 </td>
 
@@ -515,6 +553,33 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
                                                 </span>
                                             )}
                                         </div>
+
+                                        {lead.price_estimate_net !== null &&
+                                            lead.price_estimate_net !== undefined && (
+                                                <div className="flex items-center gap-2 text-xs">
+                                                    <span className="text-sm font-bold text-slate-900 inline-flex items-center gap-1">
+                                                        {formatEstimateEur(
+                                                            Number(lead.price_estimate_net)
+                                                        )}{' '}
+                                                        <span className="text-[11px] font-semibold text-slate-500">
+                                                            + IVA
+                                                        </span>
+                                                        {lead.price_estimate_stale && (
+                                                            <AlertTriangle
+                                                                className="w-3.5 h-3.5 text-amber-600"
+                                                                aria-label="Precio desactualizado"
+                                                            />
+                                                        )}
+                                                    </span>
+                                                    <span className="text-[11px] text-slate-500">
+                                                        (con IVA:{' '}
+                                                        {formatEstimateEur(
+                                                            Number(lead.price_estimate_total)
+                                                        )}
+                                                        )
+                                                    </span>
+                                                </div>
+                                            )}
 
                                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
                                             <span className="inline-flex items-center gap-1 text-slate-600">

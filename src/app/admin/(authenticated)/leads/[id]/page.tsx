@@ -12,6 +12,8 @@ import {
     LeadLifecycleActions,
     type ActiveLawyerOption,
 } from '@/components/admin/LeadLifecycleActions';
+import { getActiveSupplementsCatalog } from '@/lib/crm/pricing-supplements';
+import type { LeadPriceEstimate } from '@/types/database.types';
 import {
     LEAD_CHANNEL_LABELS,
     type DiscardReason,
@@ -47,11 +49,12 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
         { data: courtsRows },
         { data: lawyersRows },
         { data: usersRows },
+        supplementsCatalog,
     ] = await Promise.all([
         supabase
             .from('leads')
             .select(
-                'id, name, phone, email, systemin, city, incident_type, incident_date_time, judicial_district, rate, has_citation, citation_date_time, jail, priors, priors_details, work_status, needs_license_for_work, dependents, income_data, concerns, internal_notes, contact_date_time, is_taken, claimed_by, claimed_at, calculated_price, created_at, conversation, status, converted_at, converted_case_id, discard_reason, discard_notes, discarded_at, discarded_by'
+                'id, name, phone, email, systemin, city, incident_type, incident_date_time, judicial_district, rate, has_citation, citation_date_time, jail, priors, priors_details, work_status, needs_license_for_work, dependents, income_data, concerns, internal_notes, contact_date_time, is_taken, claimed_by, claimed_at, calculated_price, price_estimate, price_estimate_net, price_estimate_vat, price_estimate_total, price_estimate_add, price_estimate_remove, price_estimate_at, price_estimate_stale, created_at, conversation, status, converted_at, converted_case_id, discard_reason, discard_notes, discarded_at, discarded_by'
             )
             .eq('id', id)
             .single(),
@@ -67,6 +70,7 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
         actor.isAdmin
             ? supabase.from('users').select('id, email')
             : Promise.resolve({ data: null }),
+        getActiveSupplementsCatalog(),
     ]);
 
     if (leadError || !lead) {
@@ -238,6 +242,24 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
                     mode="edit"
                     initialLead={lead as EditableLeadData}
                     courts={courts}
+                    supplementsCatalog={supplementsCatalog}
+                    priceEstimateReadOnly={
+                        resolvedStatus === 'converted' || resolvedStatus === 'discarded'
+                    }
+                    initialPriceEstimate={
+                        (lead.price_estimate as LeadPriceEstimate | null) || null
+                    }
+                    initialPriceEstimateStale={Boolean(lead.price_estimate_stale)}
+                    initialPriceEstimateAdd={
+                        Array.isArray(lead.price_estimate_add)
+                            ? lead.price_estimate_add
+                            : []
+                    }
+                    initialPriceEstimateRemove={
+                        Array.isArray(lead.price_estimate_remove)
+                            ? lead.price_estimate_remove
+                            : []
+                    }
                 />
             </div>
         </div>

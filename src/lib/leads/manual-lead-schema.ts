@@ -81,6 +81,8 @@ const baseLeadFields = {
         .refine((val) => val === null || (!Number.isNaN(val) && val >= 0), {
             message: 'El precio orientativo debe ser un número positivo.',
         }),
+    price_estimate_add: z.array(z.string().trim().min(1)).default([]),
+    price_estimate_remove: z.array(z.string().trim().min(1)).default([]),
 };
 
 function validateContactFields(

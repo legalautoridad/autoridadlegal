@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { ManualLeadForm, type CourtOption } from '@/components/admin/ManualLeadForm';
+import { getActiveSupplementsCatalog } from '@/lib/crm/pricing-supplements';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,10 +28,13 @@ export default async function NewManualLeadPage() {
         redirect('/');
     }
 
-    const { data: courtsRows } = await supabase
-        .from('courts')
-        .select('judicial_district, name')
-        .order('judicial_district', { ascending: true });
+    const [{ data: courtsRows }, supplementsCatalog] = await Promise.all([
+        supabase
+            .from('courts')
+            .select('judicial_district, name')
+            .order('judicial_district', { ascending: true }),
+        getActiveSupplementsCatalog(),
+    ]);
 
     const seen = new Set<string>();
     const courts: CourtOption[] = [];
@@ -63,7 +67,7 @@ export default async function NewManualLeadPage() {
                     </p>
                 </header>
 
-                <ManualLeadForm courts={courts} />
+                <ManualLeadForm courts={courts} supplementsCatalog={supplementsCatalog} />
             </div>
         </div>
     );

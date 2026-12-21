@@ -33,6 +33,14 @@ import {
     updateLead,
     type DuplicateLeadMatch,
 } from '@/lib/actions/manual-leads';
+import { PriceEstimateCard } from '@/components/crm/PriceEstimateCard';
+import {
+    formatEstimateEur,
+    isProfessionalWorkStatus,
+    type ActiveLeadSupplement,
+    type LinkedSupplementCode,
+} from '@/lib/crm/pricing-estimate-helpers';
+import type { LeadPriceEstimate } from '@/types/database.types';
 
 export interface CourtOption {
     value: string;
@@ -70,6 +78,12 @@ interface ManualLeadFormProps {
     courts: CourtOption[];
     mode?: 'create' | 'edit';
     initialLead?: EditableLeadData;
+    supplementsCatalog?: ActiveLeadSupplement[];
+    priceEstimateReadOnly?: boolean;
+    initialPriceEstimate?: LeadPriceEstimate | null;
+    initialPriceEstimateStale?: boolean;
+    initialPriceEstimateAdd?: string[];
+    initialPriceEstimateRemove?: string[];
 }
 
 function ToggleRow({
@@ -117,6 +131,12 @@ export function ManualLeadForm({
     courts,
     mode = 'create',
     initialLead,
+    supplementsCatalog = [],
+    priceEstimateReadOnly = false,
+    initialPriceEstimate = null,
+    initialPriceEstimateStale = false,
+    initialPriceEstimateAdd = [],
+    initialPriceEstimateRemove = [],
 }: ManualLeadFormProps) {
     const router = useRouter();
     const [isPending, startTransition] = useTransition();
@@ -161,7 +181,8 @@ export function ManualLeadForm({
     // 3. Situación personal
     const [workStatus, setWorkStatus] = useState(initialLead?.work_status || '');
     const [needsLicenseForWork, setNeedsLicenseForWork] = useState(
-        Boolean(initialLead?.needs_license_for_work)
+        Boolean(initialLead?.needs_license_for_work) ||
+            isProfessionalWorkStatus(initialLead?.work_status)
     );
     const [dependents, setDependents] = useState(initialLead?.dependents || '');
     const [incomeData, setIncomeData] = useState(initialLead?.income_data || '');
@@ -173,9 +194,62 @@ export function ManualLeadForm({
         utcIsoToMadridDateTimeLocal(initialLead?.contact_date_time)
     );
     const [assignToMe, setAssignToMe] = useState(Boolean(initialLead?.is_taken));
-    const [calculatedPrice, setCalculatedPrice] = useState(
-        initialLead?.calculated_price != null ? String(initialLead.calculated_price) : ''
+    const [priceEstimateAdd, setPriceEstimateAdd] = useState<string[]>(initialPriceEstimateAdd);
+    const [priceEstimateRemove, setPriceEstimateRemove] = useState<string[]>(
+        initialPriceEstimateRemove
     );
+
+    const clearAdjustmentCode = (code: LinkedSupplementCode) => {
+        setPriceEstimateAdd((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : prev));
+        setPriceEstimateRemove((prev) =>
+            prev.includes(code) ? prev.filter((c) => c !== code) : prev
+        );
+    };
+
+    const handleJailChange = (next: boolean) => {
+        setJail(next);
+        clearAdjustmentCode('asistencia_detenido');
+    };
+
+    const handlePriorsChange = (next: boolean) => {
+        setPriors(next);
+        clearAdjustmentCode('reincidencia');
+    };
+
+    const handleProfessionalToggle = (next: boolean) => {
+        setNeedsLicenseForWork(next);
+        if (next && !isProfessionalWorkStatus(workStatus)) {
+            setWorkStatus('Conductor profesional');
+        } else if (!next && isProfessionalWorkStatus(workStatus)) {
+            setWorkStatus('');
+        }
+        clearAdjustmentCode('conductor_profesional');
+    };
+
+    const handleWorkStatusChange = (nextVal: string) => {
+        setWorkStatus(nextVal);
+        setNeedsLicenseForWork(isProfessionalWorkStatus(nextVal));
+        clearAdjustmentCode('conductor_profesional');
+    };
+
+    const handleLinkedSupplementToggle = (code: LinkedSupplementCode, checked: boolean) => {
+        if (code === 'reincidencia') {
+            handlePriorsChange(checked);
+        } else if (code === 'asistencia_detenido') {
+            handleJailChange(checked);
+        } else if (code === 'conductor_profesional') {
+            handleProfessionalToggle(checked);
+        }
+    };
+
+    const hasUnsavedPricingChanges =
+        isEdit &&
+        Boolean(initialLead) &&
+        ((incidentType || null) !== (initialLead?.incident_type || null) ||
+            priors !== Boolean(initialLead?.priors) ||
+            jail !== Boolean(initialLead?.jail) ||
+            (workStatus.trim() || null) !== (initialLead?.work_status?.trim() || null) ||
+            needsLicenseForWork !== Boolean(initialLead?.needs_license_for_work));
 
     // Validation & duplicates
     const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -259,7 +333,9 @@ export function ManualLeadForm({
             internal_notes: internalNotes || null,
             contact_date_time: contactDateTime || null,
             assign_to_me: assignToMe,
-            calculated_price: calculatedPrice || null,
+            calculated_price: initialLead?.calculated_price ?? null,
+            price_estimate_add: priceEstimateAdd,
+            price_estimate_remove: priceEstimateRemove,
         };
 
         if (isEdit && initialLead) {
@@ -651,14 +727,14 @@ export function ManualLeadForm({
                         id="lead-jail"
                         label="¿Detenido / en calabozo?"
                         checked={jail}
-                        onChange={setJail}
+                        onChange={handleJailChange}
                     />
 
                     <ToggleRow
                         id="lead-priors"
                         label="Antecedentes"
                         checked={priors}
-                        onChange={setPriors}
+                        onChange={handlePriorsChange}
                     />
 
                     {priors && (
@@ -678,6 +754,14 @@ export function ManualLeadForm({
                             {errorFor('priors_details')}
                         </div>
                     )}
+
+                    <ToggleRow
+                        id="lead-needs-license"
+                        label="¿Conductor profesional?"
+                        description="Necesita el carnet para trabajar (permisos C, D, E, transporte, taxi, VTC, reparto)"
+                        checked={needsLicenseForWork}
+                        onChange={handleProfessionalToggle}
+                    />
                 </div>
             </section>
 
@@ -700,20 +784,23 @@ export function ManualLeadForm({
                             <label htmlFor="lead-work-status" className={labelClass}>
                                 Situación laboral
                             </label>
-                            <select
+                            <input
                                 id="lead-work-status"
                                 name="work_status"
+                                type="text"
+                                list="work-status-options"
+                                placeholder="Ej. Camionero (carnet C), Autónomo..."
                                 value={workStatus}
-                                onChange={(e) => setWorkStatus(e.target.value)}
+                                onChange={(e) => handleWorkStatusChange(e.target.value)}
                                 className={inputClass}
-                            >
-                                <option value="">Sin especificar</option>
+                            />
+                            <datalist id="work-status-options">
                                 {WORK_STATUS_OPTIONS.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
                                         {opt.label}
                                     </option>
                                 ))}
-                            </select>
+                            </datalist>
                         </div>
 
                         <div>
@@ -746,13 +833,6 @@ export function ManualLeadForm({
                             />
                         </div>
                     </div>
-
-                    <ToggleRow
-                        id="lead-needs-license"
-                        label="¿Necesita el carnet para trabajar?"
-                        checked={needsLicenseForWork}
-                        onChange={setNeedsLicenseForWork}
-                    />
 
                     <div>
                         <label htmlFor="lead-concerns" className={labelClass}>
@@ -809,24 +889,16 @@ export function ManualLeadForm({
                         {errorFor('contact_date_time')}
                     </div>
 
-                    <div>
-                        <label htmlFor="lead-price" className={labelClass}>
-                            Precio orientativo (€)
-                        </label>
-                        <input
-                            id="lead-price"
-                            name="calculated_price"
-                            type="number"
-                            min="0"
-                            step="1"
-                            inputMode="decimal"
-                            placeholder="Ej. 680"
-                            value={calculatedPrice}
-                            onChange={(e) => setCalculatedPrice(e.target.value)}
-                            className={inputClass}
-                        />
-                        {errorFor('calculated_price')}
-                    </div>
+                    {isEdit && initialLead?.calculated_price != null && (
+                        <div className="flex flex-col justify-center p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                Precio triaje WhatsApp
+                            </span>
+                            <span className="text-sm font-semibold text-slate-800 mt-0.5">
+                                {formatEstimateEur(Number(initialLead.calculated_price))}
+                            </span>
+                        </div>
+                    )}
                 </div>
 
                 {mode === 'create' && (
@@ -851,6 +923,32 @@ export function ManualLeadForm({
                     </label>
                 )}
             </section>
+
+            <PriceEstimateCard
+                mode={isEdit ? 'edit' : 'create'}
+                leadId={initialLead?.id}
+                readOnly={priceEstimateReadOnly}
+                leadValues={{
+                    incident_type: incidentType || null,
+                    priors,
+                    jail,
+                    work_status: workStatus || null,
+                    needs_license_for_work: needsLicenseForWork,
+                }}
+                supplementsCatalog={supplementsCatalog}
+                initialEstimate={initialPriceEstimate}
+                initialStale={initialPriceEstimateStale}
+                initialAdd={initialPriceEstimateAdd}
+                initialRemove={initialPriceEstimateRemove}
+                add={priceEstimateAdd}
+                remove={priceEstimateRemove}
+                hasUnsavedFormChanges={hasUnsavedPricingChanges}
+                onAdjustmentsChange={(next) => {
+                    setPriceEstimateAdd(next.add);
+                    setPriceEstimateRemove(next.remove);
+                }}
+                onLinkedSupplementToggle={handleLinkedSupplementToggle}
+            />
 
             {/* Submit Actions */}
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-2">

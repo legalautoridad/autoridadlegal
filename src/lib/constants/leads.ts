@@ -9,6 +9,7 @@ export const INCIDENT_TYPE_VALUES = [
     'velocidad',
     'multa_puntos',
     'sin-carnet',
+    'profesionales',
     'accidente',
 ] as const;
 
@@ -19,6 +20,7 @@ export const INCIDENT_TYPE_OPTIONS: { value: IncidentType; label: string }[] = [
     { value: 'drogas', label: 'Drogas al volante' },
     { value: 'velocidad', label: 'Exceso de velocidad' },
     { value: 'sin-carnet', label: 'Conducción sin carnet' },
+    { value: 'profesionales', label: 'Conductores profesionales' },
     { value: 'multa_puntos', label: 'Multa / Puntos del carnet' },
     { value: 'accidente', label: 'Accidente de tráfico' },
 ];

@@ -144,6 +144,8 @@ export async function createManualLead(input: ManualLeadInput): Promise<CreateMa
         internal_notes: parsed.internal_notes,
         contact_date_time: madridDateTimeLocalToUtcIso(parsed.contact_date_time),
         calculated_price: parsed.calculated_price,
+        price_estimate_add: parsed.price_estimate_add,
+        price_estimate_remove: parsed.price_estimate_remove,
         is_taken: parsed.assign_to_me,
         claimed_by: parsed.assign_to_me ? auth.user.id : null,
         claimed_at: parsed.assign_to_me ? nowIso : null,
@@ -209,7 +211,7 @@ export async function updateLead(
 
     const { data: existing, error: fetchError } = await auth.supabase
         .from('leads')
-        .select('id, systemin')
+        .select('id, systemin, calculated_price')
         .eq('id', leadId)
         .single();
 
@@ -249,7 +251,10 @@ export async function updateLead(
         concerns: parsed.concerns,
         internal_notes: parsed.internal_notes,
         contact_date_time: madridDateTimeLocalToUtcIso(parsed.contact_date_time),
-        calculated_price: parsed.calculated_price,
+        // Preserve WhatsApp triage calculated_price without overwriting it from manual edits
+        calculated_price: existing.calculated_price,
+        price_estimate_add: parsed.price_estimate_add,
+        price_estimate_remove: parsed.price_estimate_remove,
         lastUpdate: nowIso,
     };
 
