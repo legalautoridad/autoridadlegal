@@ -1,11 +1,14 @@
 'use client';
 
 import { adminLogin } from '@/lib/actions/auth';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { Settings, ArrowRight, Lock, ShieldAlert } from 'lucide-react';
 
-export default function AdminLoginPage() {
+function AdminLoginForm() {
+    const searchParams = useSearchParams();
+    const nextParam = searchParams.get('next');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +49,9 @@ export default function AdminLoginPage() {
                     </div>
 
                     <form onSubmit={handleSubmit} className="space-y-4">
+                        {nextParam && (
+                            <input type="hidden" name="next" value={nextParam} />
+                        )}
                         <div>
                             <label className="block text-xs font-bold text-slate-700 uppercase mb-1.5 ml-1">Email de Administrador</label>
                             <input
@@ -109,5 +115,17 @@ export default function AdminLoginPage() {
                 </div>
             </div>
         </div>
+    );
+}
+
+export default function AdminLoginPage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4" />
+            }
+        >
+            <AdminLoginForm />
+        </Suspense>
     );
 }
