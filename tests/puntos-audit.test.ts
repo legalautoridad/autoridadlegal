@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFENSE_POINTS_PRICING } from '../src/lib/config/pricing';
-import { metadata } from '../src/app/defensa-puntos-carnet/page';
+import { metadata } from '../src/app/(site)/defensa-puntos-carnet/page';
 import { ALL_PUNTOS_FAQS } from '../src/lib/data/defensa-puntos-data';
 import { PHONE_CALL_E164, PHONE_CALL_DISPLAY, WHATSAPP_URL, WHATSAPP_DISPLAY } from '../src/lib/contact';
 

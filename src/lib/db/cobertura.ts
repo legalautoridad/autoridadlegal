@@ -1,7 +1,6 @@
 import { createStaticClient } from '@/lib/supabase/server';
 import { getLocationBySlug, Location } from '@/lib/db/locations';
 import { getServiceBySlugFromDb, normalizeServiceSlug, DbService } from '@/lib/db/services';
-import { getFormattedServicePrice } from '@/lib/config/pricing';
 
 export interface LocalizedFaq {
     id?: string;
@@ -314,7 +313,9 @@ export async function getCoberturaData(serviceSlug: string, citySlug: string): P
         : [];
 
     const isProfesionales = normService === 'profesionales';
-    const priceText = isProfesionales ? '680 € + 500 € de suplemento por conductor profesional' : '680 €, procurador incluido';
+    const priceText = isProfesionales
+        ? '{{precio:profesionales}} + IVA (Total con IVA: {{precio_iva:profesionales}})'
+        : '{{precio:alcoholemia}} + IVA (Total con IVA: {{precio_iva:alcoholemia}}), procurador incluido';
 
     const h1Title = lsRow.h1_headline || (normService === 'alcoholemia'
         ? `Abogado Penalista para Juicio Rápido por Alcoholemia en ${location.name}`

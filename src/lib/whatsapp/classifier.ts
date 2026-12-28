@@ -2,8 +2,9 @@
  * Helper to classify incident_type and city from WhatsApp user messages.
  * Only exact keyword and database matches are used; if no match, returns null.
  */
+import type { IncidentType } from '@/lib/constants/leads';
 
-export function detectIncidentType(text: string): string | null {
+export function detectIncidentType(text: string): IncidentType | null {
     if (!text) return null;
     const lower = text.toLowerCase();
 

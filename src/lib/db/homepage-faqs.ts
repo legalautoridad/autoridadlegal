@@ -17,7 +17,7 @@ export const FALLBACK_HOMEPAGE_FAQS: HomepageFaq[] = [
         category: "marca",
         service_slug: null,
         question: "¿Cuánto cuesta defenderme?",
-        answer: "El precio base para la defensa penal en juicio rápido con conformidad es de 680 € (procurador de los tribunales incluido sin coste adicional). Si concurren circunstancias específicas (conductor profesional, reincidencia, riesgo de prisión, asistencia urgente al detenido en comisaría o juicio sin conformidad), se aplican suplementos fijos comunicados previamente por escrito. Los tributos legalmente aplicables se liquidan y detallan formalmente en la hoja de encargo previa.",
+        answer: "El precio base para la defensa penal en juicio rápido con conformidad es de {{precio:alcoholemia}} + IVA (Total con IVA: {{precio_iva:alcoholemia}}), con procurador de los tribunales incluido sin coste adicional. Si concurren circunstancias específicas (conductor profesional, reincidencia, riesgo de prisión, asistencia urgente al detenido en comisaría o juicio sin conformidad), se aplican suplementos fijos comunicados previamente por escrito. Los tributos legalmente aplicables se liquidan y detallan formalmente en la hoja de encargo previa.",
     },
     {
         id: "702a1cbb-c805-49b1-bb33-de784dbba365",

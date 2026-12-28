@@ -17,6 +17,23 @@ export interface LeadAlertRecord {
 }
 
 const MEDIA_MESSAGE_TYPES = new Set(['audio', 'image', 'document', 'video', 'sticker', 'other']);
+const DEFAULT_MUTED_ALERT_DIGITS = ['18583809491'];
+
+export function isLeadAlertMutedPhone(phone?: string | null): boolean {
+    const digits = (phone || '').replace(/\D/g, '');
+    if (!digits) return false;
+
+    const mutedDigits = new Set(DEFAULT_MUTED_ALERT_DIGITS);
+    const extraEnv = process.env.LEAD_ALERT_MUTED_PHONES;
+    if (extraEnv) {
+        for (const entry of extraEnv.split(',')) {
+            const entryDigits = entry.replace(/\D/g, '');
+            if (entryDigits) mutedDigits.add(entryDigits);
+        }
+    }
+
+    return mutedDigits.has(digits);
+}
 
 function getSupabaseAdmin() {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -97,6 +114,11 @@ function formatAlertMessage(lead: LeadAlertRecord, reason: LeadAlertReason): str
 }
 
 export async function sendLeadAlert(lead: LeadAlertRecord, reason: LeadAlertReason): Promise<void> {
+    if (isLeadAlertMutedPhone(lead.phone)) {
+        console.log(`[LEAD_ALERT] Skipping ${reason} alert for test/muted phone (lead ${lead.id}).`);
+        return;
+    }
+
     const destination = process.env.LEAD_ALERT_WHATSAPP_TO?.trim();
     if (!destination) {
         console.warn('[LEAD_ALERT] LEAD_ALERT_WHATSAPP_TO is not configured; skipping alert.');

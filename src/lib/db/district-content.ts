@@ -1,5 +1,4 @@
 import { createStaticClient } from '@/lib/supabase/server';
-import { SERVICES_PRICING, ServicePricing } from '@/lib/config/pricing';
 import { parseGpsCoords } from '@/lib/db/cobertura';
 
 export interface DistrictMunicipality {
@@ -76,7 +75,6 @@ export interface DistrictFullData {
     policeBodies: string[];
     publicTransport: string[];
     reviewedCourtFaqs: CourtFaqRow[];
-    pricing: ServicePricing[];
     published: boolean;
 }
 
@@ -295,7 +293,6 @@ export async function getDistrictData(slug: string): Promise<DistrictFullData | 
         policeBodies,
         publicTransport,
         reviewedCourtFaqs,
-        pricing: SERVICES_PRICING,
         published: true,
     };
 }

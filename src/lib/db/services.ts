@@ -1,5 +1,4 @@
 import { createStaticClient } from '@/lib/supabase/server';
-import { getServicePricing } from '@/lib/config/pricing';
 
 export interface DbService {
     id: string;
@@ -137,20 +136,53 @@ export async function getServiceFaqs(serviceSlug: string): Promise<ServiceFaq[]>
     })) as ServiceFaq[];
 }
 
+const SERVICE_JSONLD_LABELS: Record<string, { name: string; serviceType: string; description: string }> = {
+    alcoholemia: {
+        name: 'Defensa Penal por Delito de Alcoholemia',
+        serviceType: 'Defensa penal por alcoholemia al volante (art. 379.2 CP)',
+        description:
+            'Defensa penal integral en juicio rápido y procedimiento abreviado por delito de alcoholemia al volante en Cataluña.',
+    },
+    drogas: {
+        name: 'Defensa Penal por Drogas al Volante',
+        serviceType: 'Defensa penal por positivo en drogas (art. 379.2 CP)',
+        description:
+            'Defensa penal especializada en atestados y pruebas indiciarias de drogas al volante en Cataluña.',
+    },
+    velocidad: {
+        name: 'Defensa Penal por Exceso de Velocidad',
+        serviceType: 'Defensa penal por exceso de velocidad (art. 379.1 CP)',
+        description:
+            'Defensa penal y revisión metrológica de cinemómetros en juicios rápidos por exceso de velocidad en Cataluña.',
+    },
+    'sin-carnet': {
+        name: 'Defensa Penal por Conducción sin Carnet',
+        serviceType: 'Defensa penal por conducción sin permiso (art. 384 CP)',
+        description:
+            'Defensa penal urgente por conducción sin permiso o con pérdida total de puntos en Cataluña.',
+    },
+    profesionales: {
+        name: 'Defensa Penal para Conductores Profesionales (C, D, E)',
+        serviceType: 'Defensa penal especializada para conductores profesionales',
+        description:
+            'Defensa penal integral para transportistas y conductores profesionales (CAP y tacógrafo digital) en Cataluña.',
+    },
+};
+
 export interface ServiceJsonLdConfig {
     name: string;
     serviceType: string;
     description: string;
-    price: number;
 }
 
 export function getServiceJsonLdConfig(slug: string): ServiceJsonLdConfig {
     const norm = normalizeServiceSlug(slug);
-    const pricing = getServicePricing(norm);
-    return {
-        name: pricing.serviceName,
-        serviceType: pricing.serviceType,
-        description: `Defensa penal y asistencia urgente 24h en juicios rápidos en Cataluña. ${pricing.description}`,
-        price: pricing.priceNumber,
-    };
+    return (
+        SERVICE_JSONLD_LABELS[norm] ?? {
+            name: 'Defensa Penal en Delitos contra la Seguridad Vial',
+            serviceType: 'Defensa penal de tráfico',
+            description:
+                'Defensa penal y asistencia urgente 24h en juicios rápidos en Cataluña.',
+        }
+    );
 }
