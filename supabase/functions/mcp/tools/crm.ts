@@ -20,7 +20,7 @@ const CANCEL_REASONS = [
 
 const LIMIT = 25
 const LEAD_COLS =
-  'id,status,name,phone,email,city,systemin,incident_type,incident_date_time,judicial_district,has_citation,citation_date_time,claimed_by,converted_case_id,created_at'
+  'id,status,name,phone,email,city,systemin,incident_type,incident_date_time,judicial_district,has_citation,citation_date_time,claimed_by,converted_case_id,created_at,concerns'
 const CASE_COLS =
   'id,status,client_name,client_phone,incident_type,incident_date_time,judicial_district,has_citation,citation_date_time,lawyer_name,close_outcome,cancel_reason,created_at'
 
@@ -102,10 +102,19 @@ export function registerCrmTools(server: McpServer, { supabase, jwtClaims }: Too
     )
   }
 
+  // admin_case_list has no concerns column, so it is read from cases (same RLS).
+  async function withConcerns<T extends { id: string }>(rows: T[]) {
+    if (!rows.length) return []
+    const { data, error } = await supabase.from('cases').select('id,concerns').in('id', rows.map((r) => r.id))
+    if (error) throw error
+    const concerns = new Map((data ?? []).map((c) => [c.id, c.concerns]))
+    return rows.map((r) => ({ ...r, concerns: concerns.get(r.id) ?? null }))
+  }
+
   async function readCase(id: string) {
     const { data, error } = await supabase.from('admin_case_list').select(CASE_COLS).eq('id', id).maybeSingle()
     if (error) throw error
-    return data
+    return data ? (await withConcerns([data]))[0] : null
   }
 
   // Runs a case RPC and returns the case as stored afterwards.
@@ -185,7 +194,8 @@ export function registerCrmTools(server: McpServer, { supabase, jwtClaims }: Too
       rate: z.string().trim().optional().describe('Alcohol rate or speed, as stated'),
       jail: z.boolean().optional().describe('The person was detained'),
       priors: z.boolean().optional(),
-      notes: z.string().trim().max(4000).optional(),
+      concerns: z.string().trim().max(4000).optional().describe('The problem as the person explains it'),
+      notes: z.string().trim().max(4000).optional().describe('Internal team notes'),
       allow_duplicate: z.boolean().optional(),
     }),
     annotations: write,
@@ -226,6 +236,7 @@ export function registerCrmTools(server: McpServer, { supabase, jwtClaims }: Too
       rate: a.rate || null,
       jail: a.jail ?? false,
       priors: a.priors ?? false,
+      concerns: a.concerns || null,
       internal_notes: a.notes || null,
       created_by: userId,
     }).select(LEAD_COLS).single()
@@ -283,7 +294,7 @@ export function registerCrmTools(server: McpServer, { supabase, jwtClaims }: Too
     }
     const { data, count, error } = await q.order('created_at', { ascending: false }).limit(LIMIT)
     if (error) throw error
-    return { total: count, shown: data?.length ?? 0, cases: data }
+    return { total: count, shown: data?.length ?? 0, cases: await withConcerns(data ?? []) }
   }))
 
   server.registerTool('set_case_status', {
