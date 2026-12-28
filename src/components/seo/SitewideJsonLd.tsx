@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import { getSitewideJsonLdV6 } from '@/lib/seo/home-jsonld';
 import { getHomepageFaqs } from '@/lib/db/homepage-faqs';
+import { getPublicPricing } from '@/lib/pricing/public';
 
 export async function SitewideJsonLd() {
     const headersList = await headers();
@@ -10,8 +11,11 @@ export async function SitewideJsonLd() {
     }
     const isHome = pathname === '/' || pathname === '';
 
-    const homepageFaqs = isHome ? await getHomepageFaqs() : undefined;
-    const sitewideGraph = getSitewideJsonLdV6(homepageFaqs, isHome);
+    const [homepageFaqs, pricing] = await Promise.all([
+        isHome ? getHomepageFaqs() : Promise.resolve(undefined),
+        getPublicPricing(),
+    ]);
+    const sitewideGraph = getSitewideJsonLdV6(homepageFaqs, isHome, pricing);
 
     return (
         <script

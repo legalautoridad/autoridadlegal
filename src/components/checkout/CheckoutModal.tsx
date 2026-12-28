@@ -16,6 +16,12 @@ interface CheckoutModalProps {
 }
 
 // Inner component that handles the actual Stripe payment
+interface CheckoutModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    basePrice?: number | null;
+}
+
 function StripePaymentForm({ price, clientSecret, formData, city, incidentType, onClose }: { price: number, clientSecret: string, formData: any, city: string, incidentType: string, onClose: () => void }) {
     const stripe = useStripe();
     const elements = useElements();
@@ -111,7 +117,7 @@ function StripePaymentForm({ price, clientSecret, formData, city, incidentType, 
 }
 
 
-export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
+export function CheckoutModal({ isOpen, onClose, basePrice }: CheckoutModalProps) {
     const [step, setStep] = useState<1 | 2>(1);
     const [isLoading, setIsLoading] = useState(false);
     const [clientSecret, setClientSecret] = useState<string | null>(null);
@@ -125,7 +131,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         email: ''
     });
 
-    const price = 990;
+    const price = basePrice ?? 0;
     const city = 'tu zona';
     const incidentType = 'Defensa Legal';
 
@@ -222,7 +228,7 @@ export function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                             <span className="text-sm font-medium text-slate-500">Total a pagar hoy</span>
                             <span className="text-3xl font-black text-slate-900">{price.toFixed(2)} €</span>
                         </div>
-                        <p className="text-[10px] text-slate-400 text-center">IVA Incluido. Pago procesado de forma segura.</p>
+                        <p className="text-[10px] text-slate-400 text-center">Honorarios sin IVA (21 % de IVA detallado en la hoja de encargo). Pago procesado de forma segura.</p>
                     </div>
                 </div>
 

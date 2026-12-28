@@ -1,5 +1,10 @@
 import { CoberturaData } from '@/lib/db/cobertura';
-import { SERVICES_PRICING, PRICING_ADDONS } from '@/lib/config/pricing';
+import {
+    createUnavailablePricingSnapshot,
+    type PublicPricingSnapshot,
+} from '@/lib/pricing/public-helpers';
+import { renderPriceTokens } from '@/lib/pricing/tokens';
+import { buildServiceOfferJsonLd } from './pricing-jsonld';
 import { normalizeServiceSlug } from '@/lib/db/services';
 
 function getServiceType(serviceSlug: string): string {
@@ -66,10 +71,13 @@ function parseAddressParts(rawAddress: string | null | undefined) {
 /**
  * Generates exact 4-node Schema.org @graph JSON-LD for coverage pages.
  */
-export function generateCoberturaJsonLd(cobertura: CoberturaData, canonicalUrl: string) {
+export function generateCoberturaJsonLd(
+    cobertura: CoberturaData,
+    canonicalUrl: string,
+    pricing?: PublicPricingSnapshot
+) {
+    const effectivePricing = pricing ?? createUnavailablePricingSnapshot();
     const normSlug = normalizeServiceSlug(cobertura.service.slug);
-    const pricingConfig = SERVICES_PRICING.find(s => s.slug === normSlug);
-    const priceStr = pricingConfig ? pricingConfig.basePrice : (normSlug === 'profesionales' ? "1180.00" : "680.00");
 
     const graph: any[] = [];
 
@@ -162,7 +170,7 @@ export function generateCoberturaJsonLd(cobertura: CoberturaData, canonicalUrl: 
                 "name": faq.question,
                 "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": faq.answer,
+                    "text": renderPriceTokens(faq.answer, effectivePricing),
                 },
             })),
         };
@@ -171,16 +179,11 @@ export function generateCoberturaJsonLd(cobertura: CoberturaData, canonicalUrl: 
 
     // NODO 4 — Service con Offer anidado (precio, addOns y entidades canónicas)
     const nestedOffer: any = {
-        "@type": "Offer",
-        "@id": `${canonicalUrl}#offer`,
-        "url": canonicalUrl,
-        "priceCurrency": "EUR",
-        "priceSpecification": {
-            "@type": "PriceSpecification",
-            "price": priceStr,
-            "priceCurrency": "EUR",
-            "valueAddedTaxIncluded": false,
-        },
+        ...buildServiceOfferJsonLd(effectivePricing, normSlug, {
+            offerId: `${canonicalUrl}#offer`,
+            url: canonicalUrl,
+            includeAddOns: true,
+        }),
         "offeredBy": {
             "@type": "Organization",
             "@id": "https://www.autoridad.legal/#organization",
@@ -190,23 +193,6 @@ export function generateCoberturaJsonLd(cobertura: CoberturaData, canonicalUrl: 
             "@id": "https://www.gimenezolavarriaga.abogado/#person",
         },
     };
-
-    if (pricingConfig && pricingConfig.applicableAddOns.length > 0) {
-        nestedOffer["addOn"] = pricingConfig.applicableAddOns.map(addOnId => {
-            const addOn = PRICING_ADDONS[addOnId];
-            return {
-                "@type": "Offer",
-                "name": addOn.name,
-                "priceSpecification": {
-                    "@type": "PriceSpecification",
-                    "price": addOn.price,
-                    "priceCurrency": "EUR",
-                    "valueAddedTaxIncluded": false
-                },
-                "description": addOn.description
-            };
-        });
-    }
 
     const serviceObj = {
         "@type": "Service",

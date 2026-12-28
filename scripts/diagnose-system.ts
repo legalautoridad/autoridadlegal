@@ -145,7 +145,7 @@ async function main() {
     // 4. ARQUITECTURA
     console.log(`\n--- 4. ARQUITECTURA ---`);
     const filesToCheck = [
-        'src/app/checkout/summary/page.tsx',
+        'src/app/(site)/checkout/summary/page.tsx',
         'src/lib/ai/config.ts',
         'src/lib/actions/financial-actions.ts' // Correct path detected
     ];
